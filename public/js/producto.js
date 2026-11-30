@@ -25,8 +25,11 @@ function renderProducto() {
   $("producto-img").src = fotos[0];
   $("producto-img").alt = p.nombre;
   iniciarGaleria(fotos);
-  $("producto-tienda").href = `/t/${encodeURIComponent(p.slug)}`;
-  $("producto-tienda").textContent = p.subcategoria ? `${p.tienda} · ${p.subcategoria}` : p.tienda;
+  // La tienda va abajo, como letrero aparte (antes iba encima del título: plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra)
+  const tienda = $("producto-tienda");
+  tienda.href = `/t/${encodeURIComponent(p.slug)}`;
+  tienda.innerHTML = `${iconoTienda(p.icono)}<span>Vendido por ${escapeHTML(p.tienda)}${p.subcategoria ? ` · ${escapeHTML(p.subcategoria)}` : ""}</span>`;
+  tienda.hidden = false;
   $("producto-nombre").textContent = p.nombre;
   $("producto-rating").innerHTML = estrellas(p.calificacion, p.resenas);
   $("producto-tags").innerHTML = etiquetasProducto(p);

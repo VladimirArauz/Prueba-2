@@ -1,8 +1,8 @@
 {
-  "version": "2.5.0",
-  "versionCode": 10,
+  "version": "2.6.0",
+  "versionCode": 11,
   "tamano": 2984082,
-  "sha256": "1e3143b791061bcf6ec750f2c097d59526eddb8540d546d87459e1c93942c6a2",
-  "fecha": "2026-11-25",
+  "sha256": "3d1a5079c43bca888a5da08b6bd20c706842473011c6c0b47d160a32e5607882",
+  "fecha": "2026-11-29",
   "minimo_android": "8.0"
 }

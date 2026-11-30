@@ -111,9 +111,10 @@ function tarjetaOferta(oferta) {
     <article class="card offer-card">
       ${etiquetas ? `<div class="card-tags">${etiquetas}</div>` : ""}
       <h3>${escapeHTML(oferta.titulo)}</h3>
-      <p>${escapeHTML(oferta.descripcion || detalle)}</p>
+      <div class="offer-valor">${escapeHTML(detalle)}</div>
+      ${oferta.descripcion ? `<p>${escapeHTML(oferta.descripcion)}</p>` : ""}
       <div class="offer-days">${icon("calendar")} ${escapeHTML(cuandoAplica(oferta))}</div>
-      <div class="card-sub">${escapeHTML(aplica)}${oferta.descripcion ? `. ${escapeHTML(detalle)}` : ""}</div>
+      <div class="card-sub">${escapeHTML(aplica)}</div>
     </article>`;
 }
 

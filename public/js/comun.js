@@ -484,10 +484,12 @@ function etiquetasProducto(p) {
   ].join("");
 }
 
-function precioProducto(p) {
+// opciones.placa: en las tarjetas el precio va en la placa amarilla (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra)
+function precioProducto(p, opciones = {}) {
   const oferta = p.oferta;
-  if (!oferta || oferta.precio_oferta === null) return `<div class="price">${escapeHTML(textoPrecio(p))}</div>`;
-  return `<div class="price-row"><span class="price">${money(oferta.precio_oferta)}</span><s class="price-old">${money(p.precio)}</s>${oferta.descuento ? `<span class="price-off">Ahorras ${oferta.descuento}%</span>` : ""}</div>`;
+  const clase = opciones.placa ? "price price-placa" : "price";
+  if (!oferta || oferta.precio_oferta === null) return `<div class="${clase}">${escapeHTML(textoPrecio(p))}</div>`;
+  return `<div class="price-row"><span class="${clase}">${money(oferta.precio_oferta)}</span><s class="price-old">${money(p.precio)}</s>${oferta.descuento ? `<span class="price-off">Ahorras ${oferta.descuento}%</span>` : ""}</div>`;
 }
 
 // opciones.conTienda: en búsqueda y vitrina los servicios llevan a su tienda
@@ -505,7 +507,8 @@ function accionProducto(p, opciones = {}) {
   if (p.colores_total > 0 && !opciones.enDetalle) {
     return `<a class="btn secondary" href="/p/${Number(p.id)}">${icon("palette")}Elegir color</a>`;
   }
-  return `<button type="button" class="btn" data-action="agregar" data-tipo="producto" data-id="${Number(p.id)}" data-nombre="${escapeHTML(p.nombre)}" data-precio="${Number(p.oferta?.precio_oferta ?? p.precio)}" data-tienda="${escapeHTML(p.tienda || "")}">${icon("shopping-cart")}Agregar al carrito</button>`;
+  // En la tarjeta el amarillo es del precio: el botón va secundario. En la ficha es la acción principal y va amarillo.
+  return `<button type="button" class="btn${opciones.enDetalle ? "" : " secondary"}" data-action="agregar" data-tipo="producto" data-id="${Number(p.id)}" data-nombre="${escapeHTML(p.nombre)}" data-precio="${Number(p.oferta?.precio_oferta ?? p.precio)}" data-tienda="${escapeHTML(p.tienda || "")}">${icon("shopping-cart")}Agregar al carrito</button>`;
 }
 
 // ================= Subsecciones con botones (plan 2026-11-09-fotos-editor-carrusel-color-y-footer) =================
@@ -688,6 +691,11 @@ if (matchMedia("(hover: hover)").matches) {
   });
 }
 
+// Icono de la tienda; si el nombre no está en el sprite (o no viene), el de tienda
+function iconoTienda(nombre) {
+  return icon(typeof NECUTLA_ICONS !== "undefined" && Object.hasOwn(NECUTLA_ICONS, nombre || "") ? nombre : "store");
+}
+
 // opciones.conTienda: muestra la tienda (búsqueda y vitrina)
 // opciones.primera: tarjeta de la primera fila, que se ve al abrir; su foto se pide de inmediato y no al acercarse
 function tarjetaProducto(p, opciones = {}) {
@@ -697,13 +705,20 @@ function tarjetaProducto(p, opciones = {}) {
   const fotos = fotosDe(p);
   const carrusel = fotos.length > 1 ? ` carrusel-marco" data-fotos="${escapeHTML(fotos.join(" "))}` : "";
   // Tarjeta de tienda en línea (plan 2026-11-24-rediseno-tienda-en-linea): foto cuadrada, precio primero,
-  // nombre en dos líneas, tienda, calificación y la acción. La descripción se lee en la página del producto.
+  // nombre en dos líneas, calificación y la acción. La descripción se lee en la página del producto.
+  // Regla 60-30-10 (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra): el precio es lo único amarillo y la
+  // tienda va en un letrero sobre la foto, aparte de lo que dice el producto. Es hermano del enlace de la foto (un
+  // enlace no puede ir dentro de otro).
+  const letrero = opciones.conTienda && p.slug
+    ? `<a class="card-tienda" href="/t/${escapeHTML(p.slug)}">${iconoTienda(p.icono)}<span>${escapeHTML(p.tienda)}</span></a>` : "";
   return `
     <article class="card card-producto">
-      <a class="card-img-wrap${carrusel}" href="${enlace}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(fotos[0])}" alt="" ${opciones.primera ? "" : `loading="lazy" `}decoding="async"></a>
-      ${precioProducto(p)}
+      <div class="card-foto">
+        <a class="card-img-wrap${carrusel}" href="${enlace}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(fotos[0])}" alt="" ${opciones.primera ? "" : `loading="lazy" `}decoding="async"></a>
+        ${letrero}
+      </div>
+      ${precioProducto(p, { placa: true })}
       <h3><a class="card-link" href="${enlace}">${escapeHTML(p.nombre)}</a></h3>
-      ${opciones.conTienda ? `<a class="card-sub" href="/t/${escapeHTML(p.slug)}">${escapeHTML(p.tienda)}</a>` : ""}
       ${estrellas(p.calificacion, p.resenas)}
       ${etiquetas ? `<div class="card-tags">${etiquetas}</div>` : ""}
       ${detalle ? `<div class="offer-detail">${escapeHTML(detalle)}</div>` : ""}
@@ -830,8 +845,9 @@ function botonListo(boton) {
 // Mientras llega la API, el contenedor muestra bloques planos con la forma de lo que va a llegar.
 // aria-busy se quita solo cuando se pinta otra cosa en el contenedor (datos, vacío o error).
 const PIEZAS_ESQUELETO = {
+  // Mismo orden que la tarjeta: foto, placa del precio, nombre en dos líneas, estrellas y botón
   tarjeta: () => `<div class="card card-producto esqueleto-card"><span class="esqueleto esqueleto-img"></span>
-    <span class="esqueleto esqueleto-linea is-larga"></span><span class="esqueleto esqueleto-linea"></span>
+    <span class="esqueleto esqueleto-placa"></span><span class="esqueleto esqueleto-nombre"></span>
     <span class="esqueleto esqueleto-linea is-corta"></span><span class="esqueleto esqueleto-boton"></span></div>`,
   fila: () => `<li class="board-row esqueleto-fila"><span class="esqueleto esqueleto-linea is-larga"></span></li>`,
   letrero: () => `<div class="letrero-item esqueleto-letrero"><span class="esqueleto esqueleto-img"></span>
@@ -1423,14 +1439,24 @@ Object.assign(ACCIONES, {
 // Para pedir hace falta una cuenta completa; sin ella el servidor no entrega los números de WhatsApp.
 // Se pregunta una vez al cargar: abrir WhatsApp después de esperar a la red lo bloquea el navegador.
 let compra = null;
+let compraEnCamino = null;
 
-async function sesionCompra() {
-  try {
-    compra = await api("/clientes/sesion");
-  } catch (e) {
-    compra = null; // Sin conexión: las llamadas de después dirán qué pasó
+// Si varias partes la piden al mismo tiempo (la barra, la tienda, el aviso de permisos) va una sola petición.
+// Con la respuesta también se corrige el nombre de la barra.
+function sesionCompra() {
+  if (!compraEnCamino) {
+    compraEnCamino = (async () => {
+      try {
+        compra = await api("/clientes/sesion");
+        pintarCuentaBarra(compra && compra.autenticado ? compra.nombre : null);
+      } catch (e) {
+        compra = null; // Sin conexión: las llamadas de después dirán qué pasó; la barra se queda como está
+      }
+      compraEnCamino = null;
+      return compra;
+    })();
   }
-  return compra;
+  return compraEnCamino;
 }
 
 function puedePedir() {
@@ -1439,11 +1465,26 @@ function puedePedir() {
 
 // El enlace "Mi cuenta" de la barra de la tienda dice el primer nombre del cliente (el servidor ya lo pinta al cargar,
 // app/paginas.php con_nombre_cuenta); esto lo cambia al entrar o salir sin recargar.
+// La cookie de sesión es SameSite=Strict: si se llega desde otro sitio (un enlace de WhatsApp o de Google), el navegador
+// no la manda en esa carga y el servidor pinta "Mi cuenta". Por eso el navegador guarda una pista (sin el nombre) de
+// que hay sesión, y con ella pregunta al cargar (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra).
+const PISTA_CUENTA = "necutla_cuenta";
+
+function pistaCuenta(valor) {
+  try {
+    if (valor === undefined) return localStorage.getItem(PISTA_CUENTA) === "1";
+    if (valor) localStorage.setItem(PISTA_CUENTA, "1");
+    else localStorage.removeItem(PISTA_CUENTA);
+  } catch (e) { /* Sin almacenamiento: queda lo que pinte el servidor */ }
+  return false;
+}
+
 function pintarCuentaBarra(nombre) {
+  const primero = String(nombre || "").trim().split(/\s+/)[0];
+  pistaCuenta(Boolean(primero));
   const enlace = document.querySelector('.barra-acciones a[href="/cuenta.html"]');
   const texto = enlace && enlace.querySelector(".barra-texto");
   if (!texto) return;
-  const primero = String(nombre || "").trim().split(/\s+/)[0];
   texto.textContent = primero || "Mi cuenta";
   texto.classList.toggle("barra-nombre", Boolean(primero));
   if (primero) enlace.setAttribute("aria-label", `Mi cuenta: ${primero}`);
@@ -1465,7 +1506,18 @@ async function revisarCuentas() {
   }
 }
 
+// Al cargar (y al volver con Atrás desde la caché del navegador): si la barra no trae el nombre pero hay pista de
+// sesión, se pregunta. Sin pista no se pide nada, así quien no tiene cuenta no gasta peticiones.
+function revisarCuentaBarra(desdeCache = false) {
+  const conNombre = document.querySelector(".barra-acciones .barra-nombre");
+  if (conNombre && !desdeCache) return pistaCuenta(true);
+  if (conNombre || pistaCuenta()) sesionCompra();
+}
+
+window.addEventListener("pageshow", event => { if (event.persisted) revisarCuentaBarra(true); });
+
 document.addEventListener("DOMContentLoaded", () => {
+  revisarCuentaBarra();
   migrarCarritoViejo();
   actualizarContador();
   cargarTiendasPie();

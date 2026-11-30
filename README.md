@@ -172,6 +172,11 @@ Cambiar la estructura de la base: agrega sentencias que se puedan repetir sin er
 - **Dashboard de Necutools**: indicadores del periodo (7, 30 o 90 días) contra el anterior, gráficas con
   **Chart.js** (servido desde `public/vendor/`, sin CDN), productos más pedidos, pedidos recientes y
   pendientes. "Ventas" cuenta solo los pedidos marcados como vendidos.
+- **Tarjeta de producto** (regla 60-30-10, plan `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra`): el
+  precio va en una placa amarilla (`.price-placa`), que es lo único amarillo de la tarjeta; por eso "Agregar al
+  carrito" es secundario ahí (en la página del producto sigue amarillo). La tienda va en un letrero sobre la foto
+  (`.card-tienda`, solo fuera de su tienda) y en la página del producto, abajo, como "Vendido por" (`.producto-vendedor`).
+  Una búsqueda en la dirección (`/?q=`) llega ya pintada por el servidor (`con_busqueda_url`) para que no salte la página.
 - **Mientras carga**: las listas muestran esqueletos (bloques planos con la forma de las tarjetas,
   `pintarEsqueletos()` en `public/js/comun.js`) en lugar de un spinner. Con movimiento reducido no pulsan.
 - **Vista previa del enlace** (Open Graph): al mandar un enlace por WhatsApp sale una tarjeta con

@@ -362,6 +362,28 @@ function con_encabezado_tienda(string $html, string $slug): string
     return $html;
 }
 
+// Búsqueda que llega en la dirección (/?q=cable, desde la barra de otra página): los resultados aparecen arriba de todo.
+// Si el bloque apareciera con el JS, empujaría el banner y lo demás (CLS de 0.3 a 0.7, plan
+// 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra). Llega visible con esqueletos, y lo de abajo se oculta hasta que
+// llegan los resultados (portada.js quita data-busqueda-url): lo que aparece debajo no mueve nada de la pantalla.
+function con_busqueda_url(string $html): string
+{
+    $q = trim((string) ($_GET['q'] ?? ''));
+    if (mb_strlen($q) < 2 || mb_strlen($q) > 60) return $html;
+    $e = htmlspecialchars($q, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
+    $esqueleto = '<div class="card card-producto esqueleto-card" aria-hidden="true"><span class="esqueleto esqueleto-img"></span>'
+        . '<span class="esqueleto esqueleto-placa"></span><span class="esqueleto esqueleto-nombre"></span>'
+        . '<span class="esqueleto esqueleto-linea is-corta"></span><span class="esqueleto esqueleto-boton"></span></div>';
+    $html = str_replace('<main class="main-content container" id="contenido">', '<main class="main-content container" id="contenido" data-busqueda-url>', $html);
+    $html = str_replace('<span id="search-estado-texto"></span>', '<span id="search-estado-texto">Buscando «' . $e . '» en todas las tiendas…</span>', $html);
+    $html = str_replace('<section class="search-results" id="search-results" hidden>', '<section class="search-results" id="search-results">', $html);
+    $html = preg_replace_callback('#<h2 class="section-title" id="search-title">Resultados</h2>#',
+        fn() => '<h2 class="section-title" id="search-title">Resultados para “' . $e . '”</h2>', $html, 1);
+    $html = str_replace('<div class="grid grid-productos" id="search-grid"></div>',
+        '<div class="grid grid-productos" id="search-grid" aria-busy="true">' . str_repeat($esqueleto, 5) . '</div>', $html);
+    return $html;
+}
+
 // Devuelve la respuesta de la página, o null si la ruta no es una página (la atiende la API)
 // Con sesión de cliente, el enlace "Mi cuenta" de la barra de la tienda dice su primer nombre (plan
 // 2026-11-24-cookies-metro-libros-y-nombre). Lee la sesión sin guardarla: no la renueva ni manda cookie, y si la
@@ -423,7 +445,7 @@ function pagina_publica(string $ruta): ?Respuesta
     if (isset($og['nombre_h1'])) {
         $html = preg_replace_callback('#<h1 id="producto-nombre">.*?</h1>#s', fn() => '<h1 id="producto-nombre">' . $e($og['nombre_h1']) . '</h1>', $html, 1);
     }
-    if ($archivo === 'index.html') $html = con_tablero($html);
+    if ($archivo === 'index.html') $html = con_busqueda_url(con_tablero($html));
     $html = con_departamentos($html, $archivo === 'tienda.html' ? $m[1] : ($archivo === 'promociones.html' ? 'promociones' : ''));
     if ($archivo === 'tienda.html' && !empty($og)) $html = con_encabezado_tienda($html, $m[1]);
     $html = con_nombre_cuenta($html);

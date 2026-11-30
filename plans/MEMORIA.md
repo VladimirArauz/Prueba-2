@@ -63,12 +63,17 @@ Cómo se usa:
 | `2026-11-25-avisos-errores-y-permisos-al-inicio.md` | Aplicado (prompts 1 a 4) y subido a IONOS con la app 2.4.0 (2026-11-25). Sin commit | 2026-11-25 |
 | `2026-11-25-descripcion-con-renglones.md` | Aplicado y subido a IONOS con la app 2.4.0 (2026-11-25). Sin commit | 2026-11-25 |
 | `2026-11-25-nuevo-paquete-app-android.md` | Aplicado (prompts 1 y 2) y subido a IONOS con la app 2.5.0 (2026-11-26). Falta que el usuario desinstale la vieja, instale la 2.5.0 en su teléfono y diga si Play Protect sigue avisando | 2026-11-25 |
+| `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.6.0 y con commit y push (2026-11-29). Falta que el usuario pruebe el nombre en la barra con sesión en vivo | 2026-11-27 |
 
 ---
 
 ## Pendientes
 
+**Pruebas en el celular del usuario (2026-11-29, pedida por el usuario):** la app de prueba (`com.yancore.necutla.debug`) se instala al empezar cada prueba y se desinstala al terminar; la app normal no se toca. Por USB: `./gradlew -PsitioDebug=http://127.0.0.1:8081 assembleDebug` y `adb reverse tcp:8081 tcp:8081`; al final, `adb uninstall com.yancore.necutla.debug`, `adb reverse --remove tcp:8081` y la letra en 1.0.
+
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
+
+**Jerarquía de las tarjetas, nombre en la barra y app 2.6.0 (2026-11-29, subido):** (a) (Resuelto 2026-11-29: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-11-29: commit y push.) (c) El nombre en la barra con sesión lo prueba el usuario en vivo (Turnstile). (d) En el teléfono del usuario (Xiaomi 24117RN76L, Android 16) los títulos de la app no se ven anchos (`wdth` 125) como en el emulador, y el sistema tiene encendido "texto de alto contraste" (contorno en los textos): no es de este plan; revisar si Archivo con eje `wdth` se aplica en HyperOS. (e) En la rejilla de 2 columnas con letra al 200 %, el botón "Agotado" se parte ("Agota / do"); ya pasaba antes.
 
 **Paquete nuevo y app 2.5.0 (2026-11-26, subido):** (a) El usuario desinstala la app vieja (`com.necutla.app`), autoriza su teléfono en el Android Developer Console si lo pide, instala la 2.5.0 desde necutla.com y dice si Play Protect sigue avisando. (b) La app vieja verá la 2.5.0 en `version.json` pero no puede instalarla encima (otro paquete). (c) Cuando nadie tenga la vieja, quitar `com.necutla.app` de `assetlinks.json`. (d) (Resuelto 2026-11-26: commit y push.) (e) La cuenta limitada del console solo deja instalar en los dispositivos autorizados; para que cualquiera la instale hará falta la cuenta completa.
 
@@ -148,6 +153,46 @@ Cómo se usa:
 ---
 
 ## Cambios hechos
+
+### 2026-11-29: jerarquía de las tarjetas y app 2.6.0 subidas a IONOS (prompt 6)
+- Con permiso del usuario. Los 10 archivos del servidor eran la versión de `f40da34` (comparados por SHA-256). Respaldo en `~/necutla/respaldos/2026-11-27-jerarquia/antes.tar` (10 archivos, permisos 600). Se subieron por rsync (644) y quedaron idénticos. Sin cambios en la base.
+- En vivo con `curl`: `/healthz` y 7 páginas responden 200. `version.json` dice 2.6.0 y el APK bajado tiene el mismo SHA-256. `/?q=cable` llega con "Resultados para “cable”" desde el servidor, la ficha trae `producto-vendedor` y `comun.js` trae la pista `necutla_cuenta`.
+- Chrome en vivo con Playwright, con las cookies decididas: 18 de 18 (portada, `/?q=cable`, `/t/tecnologia`, `/p/47`, carrito y promociones a 1280, 360 y movimiento reducido).
+  - Un solo amarillo por tarjeta, y el letrero lleva a `/t/<slug>`.
+  - En la ficha, la tienda va abajo del h1.
+  - Sin errores, sin scroll horizontal, ningún texto de menos de 14px y CLS de 0.016 como máximo.
+- El nombre en la barra con sesión no se probó en vivo (Turnstile).
+- La app de prueba se desinstaló del teléfono del usuario (lo pidió; ver la regla en "Pendientes"). Credenciales leídas a variables (`sshpass -e`), sin imprimirlas.
+
+### 2026-11-27 a 2026-11-29: jerarquía de las tarjetas (60-30-10), nombre en la barra y app 2.6.0 (plan `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra.md`, prompts 1 a 5, solo en local)
+- La sesión del 2026-11-27 se cortó con la web terminada y la app a medias, y esta sesión la retomó. Lo de la web sale del diff y de los archivos de prueba de esa sesión.
+- **Tarjeta (prompt 1):** `tarjetaProducto()` en `public/js/comun.js` lleva `div.card-foto` con el letrero `.card-tienda` (tinta, con el icono de la tienda vía `iconoTienda()`, solo con `conTienda`) como hermano del enlace de la foto. El precio va en `.price-placa` (`precioProducto(p, { placa: true })`), "Agregar al carrito" es secundario fuera de la ficha y el esqueleto tiene el mismo orden (`.esqueleto-placa`, `.esqueleto-nombre`). Se quitó la `card-sub` de la tienda. Estilos en `public/style.css`.
+- **Ficha (prompt 2):** `public/producto.html` y `public/js/producto.js`. Sin etiqueta encima del h1. Orden: h1, estrellas, precio, etiquetas, colores, acción, WhatsApp, "Vendido por {tienda}" (`.producto-vendedor`, mismo `#producto-tienda`) y descripción.
+- **Carrito y ofertas (prompt 3):** letrero `.cart-tienda` en cada grupo. En `carrito.js`, "Tus datos" sale desde el principio si hay sesión o pista (había un CLS de 0.24 en celular) y se oculta sin cuenta. `tarjetaOferta()` lleva el valor (`.offer-valor`) aparte de la descripción.
+- **Búsqueda en la dirección:** `con_busqueda_url()` en `app/paginas.php` pinta `/?q=` desde el servidor con esqueletos, y `portada.js` muestra lo de abajo al llegar los resultados. Antes, el CLS era de 0.3 a 0.7. No estaba en el plan.
+- **Nombre en la barra (prompt 4):** `sesionCompra()` hace una sola petición aunque la pidan varias partes y repinta la barra. La pista `necutla_cuenta` en `localStorage` (sin el nombre) la ponen `pintarCuentaBarra()` y la barra con nombre. `revisarCuentaBarra()` pregunta al cargar solo si hay pista, y también en `pageshow` desde la caché. La cookie sigue `Strict`. `README.md`.
+- **Pruebas web (sesión anterior):** capturas a 1280, 360 y movimiento reducido de la portada, `/?q=cable`, `/t/tecnologia`, la ficha (normal, oferta, agotado, servicio y colores), el carrito y promociones. `ataques.js` 351 de 351. Lo que creó se borró por `creado_en` (hay 62 productos).
+- **App 2.6.0 (prompt 5, `versionCode` 11):**
+  - `ui/Comp.kt`: `PrecioProducto(placa)`, `LetreroTienda`, `Insignia` "oferta-contorno" y `LineaTotal`. El total pasa a 28 sp y la etiqueta se parte antes que la cantidad: en el teléfono, "Total de todas las tiendas" chocaba con la cantidad y esta se partía, y se corrigió.
+  - `Comunes.kt`: letrero sobre la foto fuera de la tienda y botón secundario.
+  - `Producto.kt`: precio a 28 sp debajo de las estrellas, "Vendido por" abajo y sin el botón de la tienda arriba.
+  - `CarritoP.kt`: letrero por grupo y el subtotal junto al nombre.
+  - `build.gradle.kts`: `-PsitioDebug=` para probar en un teléfono por USB con `adb reverse tcp:8081 tcp:8081`. `src/debug/res/xml/red.xml` permite `127.0.0.1`.
+  - Firma igual (`41:38:B7…7C:16:7D`), 2 984 082 bytes (el mismo tamaño que la 2.5.0 por la alineación; el SHA-256 sí cambia: `3d1a5079…2e5607882`). Está en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-2.6.0.apk` y en `public/app/` con `version.json`.
+  - Compilar con poca memoria: cerrar el emulador y usar `--no-daemon -Pkotlin.compiler.execution.strategy=in-process`. Con el emulador abierto, Gradle murió (137).
+- **Probado en el teléfono del usuario** (debug contra el XAMPP local por `adb reverse`), a 100 % y 200 % de letra:
+  - Búsqueda: letrero "Tecnología" sobre la foto, que a 200 % se corta con "…"; placa amarilla y nombre normal.
+  - La tienda Ropa sin letrero y con el botón secundario.
+  - La ficha con el orden nuevo.
+  - El carrito con sesión de un cliente temporal (código leído de `/tmp/necutla-correos/`) y la fila del total corregida.
+- **Limpieza:** se borraron los clientes temporales `jerarquia@prueba.local` (de la sesión anterior) y `prueba_permisos@prueba.local` (quedaba del 2026-11-26), con sus sesiones, su destino de avisos y sus códigos, y se vació `limites`. La letra del teléfono volvió a 1.0 y se quitó el `adb reverse`.
+
+### 2026-11-27: plan de jerarquía de las tarjetas (60-30-10) y del nombre en la barra (sin cambios de código)
+- Pedido del usuario: en la tarjeta de producto, precio, nombre y tienda pesan igual, y "Tecnología" parece parte del nombre. También pidió revisar la ficha y lo demás, y el error del nombre junto al carrito, que solo aparece después de abrir Mi cuenta.
+- Reel DgJMaeSODIz (@danmar.projectss), leído con `/embed/captioned/` porque instaloader dio 401: regla de color 60-30-10 ("si todo resalta, nada resalta").
+- Decisiones del usuario: la tienda va en un letrero `--tinta` sobre la foto, y el precio en una placa `--senal` con borde `--tinta`. "Agregar al carrito" pasa a secundario en las tarjetas (cambia la decisión del 2026-11-07); en la ficha sigue amarillo.
+- Causa probable del nombre: la cookie `SameSite=Strict` no llega en la primera carga desde otro sitio, y solo `cuenta.js` repinta la barra. Arreglo planeado con una pista en `localStorage`, sin cambiar la cookie.
+- Archivos: `plans/planes/2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra.md` y sus prompts (0 a 6) en `plans/prompts/`.
 
 ### 2026-11-26: app 2.5.0 (`com.yancore.necutla`) y línea de Play Protect subidas a IONOS (prompt 2)
 - Con permiso del usuario. Los 4 archivos del servidor (`public/index.html`, `public/app/necutla-android.apk`, `public/app/version.json`, `public/.well-known/assetlinks.json`) eran la versión de `a390119` (comparados por SHA-256). Respaldo en `~/necutla/respaldos/2026-11-25-paquete/antes.tar` (4 archivos, permisos 600). Subidos por rsync (644) y quedaron idénticos. Sin cambios en `app/` ni en la base.

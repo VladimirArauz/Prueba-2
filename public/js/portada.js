@@ -447,9 +447,14 @@ Object.assign(ACCIONES, {
 });
 
 // El buscador de la barra lateral manda a /?q=…; en la portada busca sin recargar
-function buscarDesdeBarra(q) {
+async function buscarDesdeBarra(q) {
   document.getElementById("search-input").value = q;
-  buscar(null);
+  // Lo de abajo sale cuando ya están los resultados (app/paginas.php con_busqueda_url); con tope por si la API tarda
+  const mostrarResto = () => document.getElementById("contenido").removeAttribute("data-busqueda-url");
+  const tope = setTimeout(mostrarResto, 5000);
+  await buscar(null);
+  clearTimeout(tope);
+  mostrarResto();
 }
 
 // Versión y tamaño del APK de Android (public/app/version.json, plan 2026-11-22-app-nativa-mis-pedidos-y-descarga)

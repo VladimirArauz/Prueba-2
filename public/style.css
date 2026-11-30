@@ -1441,7 +1441,7 @@ textarea {
 .cart-col-right { text-align: right; }
 
 .cart-item-title {
-  font-weight: 700;
+  font-weight: 500;
   font-size: var(--letra-base);
 }
 
@@ -1484,7 +1484,9 @@ textarea {
 }
 
 .subtotal {
-  font-weight: 700;
+  color: var(--tinta);
+  font-size: var(--letra-media);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2285,7 +2287,16 @@ textarea {
 .offer-card .offer-days {
   font-size: var(--letra-chica);
   font-weight: 600;
+  color: var(--texto-2);
+}
+
+/* Lo que vale la oferta es lo que más pesa (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra) */
+.offer-card .offer-valor {
   color: var(--tinta);
+  font-size: var(--letra-h3);
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Letrero de promociones de temporada (portada y /promociones.html) */
@@ -2337,7 +2348,7 @@ textarea {
 }
 
 .letrero-item h3 {
-  color: var(--senal);
+  color: var(--hoja);
   font-size: var(--letra-media);
 }
 
@@ -2365,8 +2376,11 @@ textarea {
   margin-top: 4px;
 }
 
+/* Sobre --tinta el amarillo ya es del botón: el precio pesa por tamaño, en blanco, y el título baja a blanco */
 .letrero-item .price {
-  color: #FFFFFF;
+  color: var(--hoja);
+  font-size: var(--letra-h3);
+  font-weight: 800;
 }
 
 .letrero-item .price-old {
@@ -2544,10 +2558,20 @@ input[type="search"]::-webkit-search-cancel-button {
   border-bottom: 2px solid var(--tinta);
 }
 
-.cart-group-head h3 {
-  display: flex;
+/* La tienda de cada pedido, con el mismo letrero que en las tarjetas */
+.cart-group-head h3.cart-tienda {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--r-panel);
+  background: var(--tinta);
+  color: var(--hoja);
+  font-size: var(--letra-media);
+}
+
+.cart-group-head h3.cart-tienda .icon {
+  color: var(--senal);
 }
 
 .cart-group-head p {
@@ -3206,6 +3230,36 @@ img.admin-thumb.foto-completa {
 }
 
 .producto-info > div:empty {
+  display: none;
+}
+
+/* "Vendido por …": el mismo letrero de tienda que en las tarjetas, en su lugar y con alto de botón */
+.producto-vendedor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--r-panel);
+  background: var(--tinta);
+  color: var(--hoja);
+  font-size: var(--letra-chica);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.producto-vendedor .icon {
+  flex: none;
+  color: var(--senal);
+}
+
+.producto-vendedor:hover {
+  background: var(--tinta-2);
+  color: var(--hoja);
+}
+
+.producto-vendedor[hidden] {
   display: none;
 }
 
@@ -5701,7 +5755,7 @@ img.admin-thumb.foto-completa {
 .card-producto h3 {
   display: block;
   font-size: var(--letra-base);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.35;
 }
 
@@ -5713,16 +5767,99 @@ img.admin-thumb.foto-completa {
   min-height: 2.7em;
 }
 
-.card-producto .card-sub {
-  font-size: var(--letra-chica);
+/* Jerarquía 60-30-10 (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra): el precio es el 10 % amarillo,
+   la tienda es un letrero aparte sobre la foto y lo demás baja de peso. */
+.card-foto {
+  position: relative;
 }
 
-.card-producto .rating {
+.card-tienda {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--r-panel);
+  background: var(--tinta);
+  color: var(--hoja);
   font-size: var(--letra-chica);
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
 }
 
+.card-tienda span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-tienda .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--senal);
+}
+
+.card-tienda:hover {
+  background: var(--tinta-2);
+}
+
+.card-producto .price.price-placa {
+  align-self: flex-start;
+  padding: 2px 10px;
+  border: 2px solid var(--tinta);
+  border-radius: var(--r-btn);
+  background: var(--senal);
+  color: var(--tinta);
+  font-size: var(--letra-h3);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.card-producto .price-row {
+  align-items: center;
+}
+
+.card-producto .rating,
+.card-producto .rating-none,
 .card-producto .offer-detail {
   font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.card-producto .rating > span {
+  font-weight: 500;
+}
+
+.card-producto .status-badge {
+  color: var(--texto-2);
+  font-weight: 500;
+}
+
+/* Con la placa amarilla, la etiqueta de la oferta va en contorno (un solo amarillo por tarjeta); el remate sigue invertido */
+.card-producto .tag-oferta:not(.is-remate) {
+  background: var(--hoja);
+}
+
+/* Búsqueda que llega en la dirección: lo de abajo espera a los resultados (app/paginas.php con_busqueda_url) */
+[data-busqueda-url] #search-results ~ * {
+  display: none;
+}
+
+/* Esqueleto con la forma de la tarjeta nueva: placa del precio y nombre en dos líneas */
+.esqueleto-placa {
+  width: 6.5rem;
+  height: 2.3rem;
+}
+
+.esqueleto-nombre {
+  width: 90%;
+  height: 2.7em;
 }
 
 .card-producto > .btn {
@@ -5912,6 +6049,13 @@ img.admin-thumb.foto-completa {
   .card-producto .price,
   .card-producto .price-row .price {
     font-size: var(--letra-media);
+  }
+  .card-producto .price.price-placa {
+    font-size: var(--letra-media);
+  }
+  .esqueleto-placa {
+    width: 5.5rem;
+    height: 2rem;
   }
   .riel-pista {
     grid-auto-columns: 46%;

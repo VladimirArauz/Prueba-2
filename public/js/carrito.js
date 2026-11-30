@@ -51,7 +51,7 @@ function grupoHTML(grupo) {
     <section class="cart-group" aria-label="${escapeHTML(grupo.nombre)}">
       <div class="cart-group-head">
         <div>
-          <h3>${icon(esPaquete ? "gift" : "store")}${escapeHTML(grupo.nombre)}</h3>
+          <h3 class="cart-tienda">${icon(esPaquete ? "gift" : "store")}${escapeHTML(grupo.nombre)}</h3>
           <p>${escapeHTML(destino)}</p>
           ${incluye}
         </div>
@@ -91,6 +91,7 @@ function renderVacio() {
 // Lo agregado se queda guardado en el navegador: al entrar, regresa al carrito y sigue ahí
 function renderSinCuenta() {
   const incompleta = Boolean(compra && compra.autenticado);
+  document.getElementById("cart-summary").hidden = true;
   document.getElementById("cart-groups").innerHTML = `
     <div class="cart-items-card">
       <div class="cart-empty">
@@ -285,6 +286,9 @@ Object.assign(ACCIONES, {
 document.addEventListener("DOMContentLoaded", async () => {
   const conItems = leerCarrito().length > 0;
   if (conItems) pintarEsqueletos(document.getElementById("cart-groups"), 2, "grupo");
+  // En celular "Tus datos" va arriba de los pedidos: si apareciera al llegar los precios, los bajaría de golpe
+  // (CLS de 0.24). Con sesión (el nombre en la barra o la pista de comun.js) sale desde el principio.
+  if (conItems && (document.querySelector(".barra-nombre") || pistaCuenta())) document.getElementById("cart-summary").hidden = false;
   await sesionCompra();
   if (conItems && !puedePedir()) return renderSinCuenta();
   const nombre = document.getElementById("order-customer-name");
