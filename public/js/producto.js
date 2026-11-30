@@ -119,15 +119,17 @@ function elegirColor(color, automatico = false) {
     url.searchParams.set("color", color.id);
     history.replaceState(null, "", url);
   }
-  const boton = $("producto-accion").querySelector('[data-action="agregar"]');
-  if (!boton) return;
+  // "Pedir ahora" y "Agregar al carrito" llevan el mismo color
+  const botones = $("producto-accion").querySelectorAll('[data-action="agregar"], [data-action="pedir-ahora"]');
+  if (!botones.length) return;
   if (color) {
-    boton.dataset.color = color.id;
-    boton.dataset.nombre = `${p.nombre} (${color.nombre})`;
+    botones.forEach(boton => {
+      boton.dataset.color = color.id;
+      boton.dataset.nombre = `${p.nombre} (${color.nombre})`;
+    });
   } else {
-    // Ningún color disponible
-    boton.disabled = true;
-    boton.innerHTML = `${icon("shopping-cart")}Agotado en todos los colores`;
+    // Ningún color disponible: un solo botón deshabilitado
+    $("producto-accion").innerHTML = `<button type="button" class="btn secondary" disabled>${icon("shopping-cart")}Agotado en todos los colores</button>`;
   }
 }
 

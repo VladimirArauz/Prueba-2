@@ -507,8 +507,14 @@ function accionProducto(p, opciones = {}) {
   if (p.colores_total > 0 && !opciones.enDetalle) {
     return `<a class="btn secondary" href="/p/${Number(p.id)}">${icon("palette")}Elegir color</a>`;
   }
-  // En la tarjeta el amarillo es del precio: el botón va secundario. En la ficha es la acción principal y va amarillo.
-  return `<button type="button" class="btn${opciones.enDetalle ? "" : " secondary"}" data-action="agregar" data-tipo="producto" data-id="${Number(p.id)}" data-nombre="${escapeHTML(p.nombre)}" data-precio="${Number(p.oferta?.precio_oferta ?? p.precio)}" data-tienda="${escapeHTML(p.tienda || "")}">${icon("shopping-cart")}Agregar al carrito</button>`;
+  const datos = `data-tipo="producto" data-id="${Number(p.id)}" data-nombre="${escapeHTML(p.nombre)}" data-precio="${Number(p.oferta?.precio_oferta ?? p.precio)}" data-tienda="${escapeHTML(p.tienda || "")}"`;
+  // En la tarjeta el amarillo es del precio: el botón va secundario.
+  if (!opciones.enDetalle) return `<button type="button" class="btn secondary" data-action="agregar" ${datos}>${icon("shopping-cart")}Agregar al carrito</button>`;
+  // En la ficha, "Pedir ahora" es la acción principal (plan 2026-11-29-pedir-ahora-e-investigacion-de-pagos)
+  return `<div class="producto-botones">
+    <button type="button" class="btn" data-action="pedir-ahora" ${datos}>${icon("zap")}Pedir ahora</button>
+    <button type="button" class="btn secondary" data-action="agregar" ${datos}>${icon("shopping-cart")}Agregar al carrito</button>
+  </div>`;
 }
 
 // ================= Subsecciones con botones (plan 2026-11-09-fotos-editor-carrusel-color-y-footer) =================
@@ -904,6 +910,17 @@ const ACCIONES = {
     agregarAlCarrito(tipo, Number(id), nombre, Number(el.dataset.color) || null);
     medirCompra("add_to_cart", [itemMedido(tipo === "paquete" ? "Paquete" : "Producto", id, nombre, tienda || tiendaDeLaPagina, Number(precio))]);
   },
+  // Agrega el producto (si aún no está) y lleva al carrito, al grupo de su tienda
+  "pedir-ahora": el => {
+    const { tipo, id, nombre, precio, tienda } = el.dataset;
+    const color = Number(el.dataset.color) || null;
+    const clave = claveItem({ tipo, id: Number(id), color });
+    if (!leerCarrito().some(i => claveItem(i) === clave)) {
+      agregarAlCarrito(tipo, Number(id), nombre, color);
+      medirCompra("add_to_cart", [itemMedido("Producto", id, nombre, tienda || tiendaDeLaPagina, Number(precio))]);
+    }
+    location.href = `/carrito.html?ir=${encodeURIComponent(clave)}`;
+  },
   "vitrina-mas": el => {
     const bloque = el.closest(".vitrina-bloque");
     bloque.querySelectorAll(".card[hidden]").forEach(card => { card.hidden = false; });
@@ -949,6 +966,12 @@ document.addEventListener("click", event => {
   if (!card) return;
   limpiarNombresTransicion();
   nombrarTarjeta(card, enlace.getAttribute("href").startsWith("/p/") ? "producto" : "tienda");
+});
+
+// La página que se va también recibe la transición: si se cancela, sus promesas se rechazan igual (plan 2026-11-29)
+window.addEventListener("pageswap", event => {
+  const vt = event.viewTransition;
+  if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => { if (p) p.catch(() => {}); });
 });
 
 window.addEventListener("pagereveal", event => {

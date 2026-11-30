@@ -174,9 +174,14 @@ Cambiar la estructura de la base: agrega sentencias que se puedan repetir sin er
   pendientes. "Ventas" cuenta solo los pedidos marcados como vendidos.
 - **Tarjeta de producto** (regla 60-30-10, plan `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra`): el
   precio va en una placa amarilla (`.price-placa`), que es lo único amarillo de la tarjeta; por eso "Agregar al
-  carrito" es secundario ahí (en la página del producto sigue amarillo). La tienda va en un letrero sobre la foto
+  carrito" es secundario ahí. La tienda va en un letrero sobre la foto
   (`.card-tienda`, solo fuera de su tienda) y en la página del producto, abajo, como "Vendido por" (`.producto-vendedor`).
   Una búsqueda en la dirección (`/?q=`) llega ya pintada por el servidor (`con_busqueda_url`) para que no salte la página.
+- **Pedir ahora** (plan `2026-11-29-pedir-ahora-e-investigacion-de-pagos`): en la página del producto, "Pedir ahora"
+  es el botón amarillo y "Agregar al carrito" el secundario. "Pedir ahora" (`data-action="pedir-ahora"`) agrega el
+  producto solo si no estaba y abre `/carrito.html?ir=<clave>`: el carrito baja al grupo de esa tienda, lo marca
+  (`.cart-group.is-destino`), le pone el foco y quita `?ir=` de la dirección. Sin sesión, "Iniciar sesión" regresa con
+  el `?ir=`. La app hace lo mismo (`pedirAhora()` y `Carrito.destino`).
 - **Mientras carga**: las listas muestran esqueletos (bloques planos con la forma de las tarjetas,
   `pintarEsqueletos()` en `public/js/comun.js`) en lugar de un spinner. Con movimiento reducido no pulsan.
 - **Vista previa del enlace** (Open Graph): al mandar un enlace por WhatsApp sale una tarjeta con
@@ -194,7 +199,7 @@ Cambiar la estructura de la base: agrega sentencias que se puedan repetir sin er
 
 | Clase | Para qué | Ejemplo |
 |---|---|---|
-| `.btn` (amarillo) | La acción principal del grupo. Solo uno por grupo | "Guardar producto", "Agregar al carrito" |
+| `.btn` (amarillo) | La acción principal del grupo. Solo uno por grupo | "Guardar producto", "Pedir ahora" |
 | `.btn.secondary` | Acciones de apoyo o para salir de una edición | "Cancelar edición", "Ver tienda" |
 | `.btn.ghost` | Acciones discretas de navegación, sin borde visible | "Volver", "Cerrar menú" |
 | `.btn.danger` | Solo borrar, quitar o vaciar | "Vaciar carrito", icono de borrar |

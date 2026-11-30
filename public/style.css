@@ -2548,6 +2548,30 @@ input[type="search"]::-webkit-search-cancel-button {
   margin-top: 24px;
 }
 
+/* El grupo al que lleva "Pedir ahora": borde firme y lugar para que la barra de arriba no lo tape */
+.cart-group {
+  scroll-margin-top: 140px;
+}
+
+@media (max-width: 53.75em) {
+  .cart-group {
+    scroll-margin-top: 196px;
+  }
+}
+
+.cart-group.is-destino {
+  border: 2px solid var(--tinta);
+}
+
+.cart-group-head h3.cart-tienda:focus {
+  outline: none;
+}
+
+.cart-group-head h3.cart-tienda:focus-visible {
+  outline: 3px solid var(--senal);
+  outline-offset: 2px;
+}
+
 .cart-group-head {
   display: flex;
   justify-content: space-between;
@@ -3231,6 +3255,20 @@ img.admin-thumb.foto-completa {
 
 .producto-info > div:empty {
   display: none;
+}
+
+/* "Pedir ahora" (amarillo) y "Agregar al carrito" (secundario): en fila; en celular, uno debajo del otro */
+.producto-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 40em) {
+  .producto-botones {
+    flex-direction: column;
+    align-self: stretch;
+  }
 }
 
 /* "Vendido por …": el mismo letrero de tienda que en las tarjetas, en su lugar y con alto de botón */

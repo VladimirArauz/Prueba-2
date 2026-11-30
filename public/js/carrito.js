@@ -51,7 +51,7 @@ function grupoHTML(grupo) {
     <section class="cart-group" aria-label="${escapeHTML(grupo.nombre)}">
       <div class="cart-group-head">
         <div>
-          <h3 class="cart-tienda">${icon(esPaquete ? "gift" : "store")}${escapeHTML(grupo.nombre)}</h3>
+          <h3 class="cart-tienda" tabindex="-1">${icon(esPaquete ? "gift" : "store")}${escapeHTML(grupo.nombre)}</h3>
           <p>${escapeHTML(destino)}</p>
           ${incluye}
         </div>
@@ -98,7 +98,7 @@ function renderSinCuenta() {
         ${icon("user", "icon-lg")}
         <h3>${incompleta ? "Completa tu cuenta para ver tu carrito" : "Inicia sesión para ver tu carrito"}</h3>
         <p>Necesitas una cuenta para mandar pedidos. Lo que agregaste se queda guardado.</p>
-        <a class="btn" href="${escapeHTML(rutaACuenta("/carrito.html"))}">${incompleta ? "Completar mi cuenta" : "Iniciar sesión"}</a>
+        <a class="btn" href="${escapeHTML(rutaACuenta())}">${incompleta ? "Completar mi cuenta" : "Iniciar sesión"}</a>
       </div>
     </div>`;
 }
@@ -109,6 +109,25 @@ function render() {
   document.getElementById("cart-groups").innerHTML = grupos.map(grupoHTML).join("");
   const total = grupos.reduce((suma, g) => suma + g.total, 0);
   document.getElementById("cart-total-amount").textContent = money(total);
+  irAlDestino();
+}
+
+// "Pedir ahora" llega con ?ir=<clave>: se baja al grupo de esa tienda, se marca y se le pone el foco.
+// Después se quita ?ir= para que al recargar no vuelva a saltar.
+function irAlDestino() {
+  const url = new URL(location.href);
+  const clave = url.searchParams.get("ir");
+  if (!clave) return;
+  url.searchParams.delete("ir");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  const indice = grupos.findIndex(g => g.items.some(item => claveDe(item) === clave));
+  if (indice < 0) return;
+  const grupo = document.querySelectorAll("#cart-groups .cart-group")[indice];
+  if (!grupo) return;
+  grupo.classList.add("is-destino");
+  const quieto = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  grupo.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "start" });
+  grupo.querySelector(".cart-tienda").focus({ preventScroll: true });
 }
 
 // ajustados: productos a los que ya se les bajó la cantidad (para avisar de todo junto)
