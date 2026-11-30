@@ -968,20 +968,9 @@ document.addEventListener("click", event => {
   nombrarTarjeta(card, enlace.getAttribute("href").startsWith("/p/") ? "producto" : "tienda");
 });
 
-// La página que se va también recibe la transición: si se cancela, sus promesas se rechazan igual (plan 2026-11-29)
-window.addEventListener("pageswap", event => {
-  const vt = event.viewTransition;
-  if (vt) [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => { if (p) p.catch(() => {}); });
-});
-
+// Las promesas de una transición cancelada las atiende /js/transiciones.js, que se carga en el <head>
 window.addEventListener("pagereveal", event => {
   limpiarNombresTransicion();
-  // Si el navegador cancela la transición (p. ej. "ViewTransition opt-in disabled"), rechaza estas promesas:
-  // se atienden en todas las páginas para que no salga "Uncaught (in promise)" en la consola (plan 2026-11-25)
-  if (event.viewTransition) {
-    const vt = event.viewTransition;
-    [vt.ready, vt.finished, vt.updateCallbackDone].forEach(p => { if (p) p.catch(() => {}); });
-  }
   const desde = window.navigation && navigation.activation && navigation.activation.from;
   if (!event.viewTransition || !desde || !desde.url) return;
   const ruta = new URL(desde.url).pathname.replace(/\/$/, "");
