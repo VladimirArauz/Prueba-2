@@ -632,6 +632,26 @@ body {
   transition: opacity var(--t-media), transform var(--t-media), visibility 0s linear 0.25s;
 }
 
+/* Puente sobre el hueco de 12px entre la barra y el panel: el cursor no "sale" del menú al cruzarlo */
+.side-puente {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 14px;
+  display: none;
+}
+
+.sidebar.is-open .side-puente {
+  display: block;
+}
+
+@media (max-width: 53.75em) {
+  .sidebar.is-open .side-puente {
+    display: none;
+  }
+}
+
 .sidebar.is-open .side-flyout {
   opacity: 1;
   visibility: visible;
@@ -6204,5 +6224,416 @@ img.admin-thumb.foto-completa {
     white-space: nowrap;
     text-overflow: ellipsis;
     vertical-align: middle;
+  }
+}
+
+/* ----- Ficha con menos texto (plan 2026-12-04-ficha-menus-y-subir-fotos): fotos primero, el precio como número
+   principal, la entrega en una tarjeta y la descripción debajo de las fotos ----- */
+.producto-detalle {
+  grid-template-areas: "galeria info" "desc info";
+}
+
+.producto-galeria {
+  grid-area: galeria;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.producto-galeria:has(.producto-miniaturas:not([hidden])) {
+  grid-template-columns: 4rem minmax(0, 1fr);
+}
+
+.producto-miniaturas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.producto-miniaturas[hidden] {
+  display: none;
+}
+
+.producto-miniaturas button {
+  display: block;
+  width: 4rem;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-btn);
+  background: var(--gis);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.producto-miniaturas button:hover {
+  border-color: var(--tinta);
+}
+
+.producto-miniaturas button[aria-pressed="true"] {
+  border: 2px solid var(--tinta);
+}
+
+.producto-miniaturas img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.producto-galeria .carrusel-controles {
+  grid-column: -2 / -1;
+  margin-top: 0;
+}
+
+.carrusel-cuenta {
+  min-width: 4.5rem;
+  margin: 0;
+  text-align: center;
+  font-size: var(--letra-chica);
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2);
+}
+
+.producto-info {
+  grid-area: info;
+}
+
+.producto-info .price,
+.producto-info .price-row .price {
+  font-size: var(--letra-titulo);
+  line-height: 1;
+  font-variation-settings: "wdth" 112;
+  font-variant-numeric: tabular-nums;
+}
+
+.producto-precio-caja {
+  display: grid;
+  gap: 6px;
+}
+
+.precio-nota {
+  margin: 0;
+  font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.producto-entrega {
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-card);
+}
+
+.producto-entrega[hidden] {
+  display: none;
+}
+
+.producto-entrega li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.producto-entrega li + li {
+  border-top: 1px solid var(--linea);
+}
+
+.producto-entrega .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.producto-entrega p {
+  margin: 0;
+}
+
+.producto-entrega strong {
+  display: block;
+}
+
+.producto-entrega span {
+  font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.producto-descripcion {
+  grid-area: desc;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.producto-descripcion[hidden] {
+  display: none;
+}
+
+.producto-desc-titulo {
+  margin: 0;
+  font-size: var(--letra-h3);
+}
+
+#producto-desc {
+  max-width: 68ch;
+  margin: 0;
+}
+
+#producto-desc.is-recortada {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Barra pegada abajo: solo donde la caja ya no va pegada (62em o menos) */
+.barra-compra {
+  display: none;
+}
+
+@media (max-width: 62em) {
+  .producto-detalle {
+    grid-template-areas: "galeria" "info" "desc";
+  }
+  .barra-compra {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 800;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px max(4vw, 12px) calc(10px + env(safe-area-inset-bottom));
+    background: var(--hoja);
+    border-top: 1px solid var(--linea);
+    translate: 0 100%;
+    visibility: hidden;
+    transition: translate var(--t-fast), visibility 0s linear 0.15s;
+  }
+  .barra-compra.is-visible {
+    translate: 0 0;
+    visibility: visible;
+    transition: translate var(--t-fast), visibility 0s;
+  }
+  .barra-compra[hidden] {
+    display: none;
+  }
+  .barra-compra-precio {
+    margin: 0;
+    font-size: var(--letra-media);
+    font-weight: 800;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .barra-compra-precio small {
+    display: block;
+    font-size: var(--letra-chica);
+    font-weight: 500;
+    color: var(--texto-2);
+  }
+  .barra-compra-botones {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .barra-compra-botones .btn:not(.btn-icon) {
+    flex: 1;
+    max-width: 22rem;
+    white-space: nowrap;
+  }
+  /* Lo último de la página no queda debajo de la barra, y los avisos salen arriba de ella */
+  .main-content:has(.barra-compra:not([hidden])) {
+    padding-bottom: 96px;
+  }
+  body:has(.barra-compra.is-visible) .toast-notice {
+    bottom: 104px;
+  }
+}
+
+@media (max-width: 40em) {
+  .producto-galeria:has(.producto-miniaturas:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .producto-galeria .producto-miniaturas {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-compra,
+  .barra-compra.is-visible {
+    transition: none;
+  }
+}
+
+/* ----- Caja para subir fotos en Necutools (plan 2026-12-04-ficha-menus-y-subir-fotos). El borde punteado es una
+   excepción de diseño autorizada solo para este plan: es la señal de "suelta aquí" ----- */
+.zona-foto {
+  position: relative;
+  display: grid;
+  min-height: 11rem;
+  padding: 16px;
+  border: 2px dashed var(--linea);
+  border-radius: var(--r-card);
+  background: var(--hoja);
+  cursor: pointer;
+}
+
+.zona-foto:hover {
+  border-color: var(--tinta);
+}
+
+.zona-foto:has(.zona-foto-input:focus-visible) {
+  outline: 3px solid var(--senal);
+  outline-offset: 2px;
+}
+
+.zona-foto-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.zona-foto > div {
+  display: none;
+}
+
+.zona-foto[data-estado="vacia"] .zona-foto-vacia,
+.zona-foto[data-estado="arrastra"] .zona-foto-arrastra,
+.zona-foto[data-estado="error"] .zona-foto-error {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.zona-foto[data-estado="lista"] .zona-foto-lista,
+.zona-foto[data-estado="subiendo"] .zona-foto-lista {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.zona-foto[data-estado="lista"],
+.zona-foto[data-estado="subiendo"] {
+  cursor: default;
+}
+
+.zona-foto[data-estado="arrastra"] {
+  border-style: solid;
+  border-color: var(--tinta);
+  background: var(--gis);
+}
+
+.zona-foto[data-estado="error"] {
+  border-style: solid;
+  border-color: var(--aviso);
+}
+
+.zona-foto p {
+  margin: 0;
+}
+
+.zona-foto .zona-foto-icono {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.5;
+}
+
+.zona-foto-previa {
+  width: 7.5rem;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-btn);
+  background: var(--gis);
+}
+
+.zona-foto-datos {
+  display: grid;
+  gap: 6px;
+}
+
+.zona-foto-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.zona-foto-nombre {
+  overflow-wrap: anywhere;
+}
+
+.zona-foto-barra {
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+  background: var(--gis);
+}
+
+.zona-foto-barra[hidden] {
+  display: none;
+}
+
+.zona-foto-barra span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--tinta);
+  transition: width 0.12s linear;
+}
+
+.zona-foto-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zona-foto-acciones [hidden] {
+  display: none;
+}
+
+.zona-foto-mensaje {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 40ch;
+  color: var(--aviso);
+  font-weight: 600;
+  text-align: left;
+}
+
+.zona-foto-mensaje .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+@media (max-width: 40em) {
+  .zona-foto[data-estado="lista"] .zona-foto-lista,
+  .zona-foto[data-estado="subiendo"] .zona-foto-lista {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zona-foto-barra span {
+    transition: none;
   }
 }

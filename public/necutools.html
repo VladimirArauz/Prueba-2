@@ -297,7 +297,7 @@
                 <div class="form-group full-width">
                   <div class="check-group">
                     <label><input type="checkbox" name="visible" checked> Visible en el sitio</label>
-                    <label data-solo-edicion hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen de portada</label>
+                    <label class="zona-foto-quitar" hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen de portada</label>
                   </div>
                 </div>
               </div>
@@ -400,7 +400,7 @@
                 <div class="form-group full-width">
                   <div class="check-group">
                     <label><input type="checkbox" name="visible" checked> Visible en la tienda</label>
-                    <label data-solo-edicion hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen</label>
+                    <label class="zona-foto-quitar" hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen</label>
                   </div>
                 </div>
               </div>
@@ -441,10 +441,10 @@
             <ul class="sub-list" id="foto-list"></ul>
             <form id="form-foto">
               <div class="admin-form-grid">
-                <div class="form-group"><label for="foto-imagen">Foto (hasta 1 MB)</label><input id="foto-imagen" name="imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required></div>
+                <div class="form-group"><label for="foto-imagen">Fotos (hasta 1 MB cada una)</label><input id="foto-imagen" name="imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple required></div>
               </div>
               <div class="form-actions">
-                <button type="submit" class="btn secondary"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Agregar foto</button>
+                <button type="submit" class="btn secondary"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Agregar fotos</button>
               </div>
             </form>
           </div>
@@ -623,7 +623,7 @@
                   <div class="check-group">
                     <label><input type="checkbox" name="destacada" checked> Destacada en la portada</label>
                     <label><input type="checkbox" name="activa" checked> Activa</label>
-                    <label data-solo-edicion hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen</label>
+                    <label class="zona-foto-quitar" hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen</label>
                   </div>
                 </div>
               </div>

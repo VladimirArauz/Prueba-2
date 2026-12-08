@@ -34,26 +34,110 @@ function renderProducto() {
   $("producto-rating").innerHTML = estrellas(p.calificacion, p.resenas);
   $("producto-tags").innerHTML = etiquetasProducto(p);
   $("producto-oferta").textContent = p.oferta ? detalleOferta(p.oferta) : "";
-  $("producto-desc").textContent = p.descripcion;
   $("producto-precio").innerHTML = precioProducto(p);
+  // Ficha con menos texto (plan 2026-12-04-ficha-menus-y-subir-fotos): el precio es el número principal y
+  // la entrega va en una sola tarjeta; los servicios no se entregan en el Metro
+  const esServicio = p.tipo === "servicio";
+  $("producto-precio-nota").hidden = esServicio || p.precio_modo === "cotizar";
+  $("producto-entrega").hidden = esServicio;
   $("producto-accion").innerHTML = accionProducto(p, { enDetalle: true });
+  renderDescripcion(p.descripcion);
   renderColores();
+  pintarBarraCompra();
   if (est.carrusel) est.carrusel.iniciar();
 }
 
-// ================= Carrusel de fotos =================
-function marcarPunto(i) {
-  $("producto-puntos").querySelectorAll(".carrusel-punto").forEach((punto, n) => {
-    if (n === i) punto.setAttribute("aria-current", "true");
-    else punto.removeAttribute("aria-current");
-  });
+// ================= Descripción: 2 renglones y "Ver la descripción completa" =================
+function renderDescripcion(texto) {
+  const caja = $("producto-descripcion");
+  const desc = $("producto-desc");
+  const boton = $("producto-desc-btn");
+  caja.hidden = !texto;
+  desc.textContent = texto || "";
+  desc.classList.add("is-recortada");
+  // El botón solo sale si de verdad hay más de 2 renglones
+  boton.hidden = desc.scrollHeight <= desc.clientHeight + 1;
+  if (boton.hidden) desc.classList.remove("is-recortada");
 }
 
-// Flechas y puntos solo si hay más de una foto
+function alternarDescripcion() {
+  const desc = $("producto-desc");
+  const boton = $("producto-desc-btn");
+  const abierta = desc.classList.toggle("is-recortada") === false;
+  boton.setAttribute("aria-expanded", String(abierta));
+  boton.textContent = abierta ? "Ver menos" : "Ver la descripción completa";
+}
+
+// ================= Barra pegada abajo (62em o menos) =================
+// Lleva el precio y los mismos botones de la caja (con su color y su estado agotado); "Agregar al carrito"
+// queda como botón de solo icono. Aparece cuando los botones de la caja se van por arriba.
+function pintarBarraCompra() {
+  const p = est.producto;
+  const precio = $("producto-precio").querySelector(".price");
+  // Sin "MXN": en 360px el botón de "Pedir ahora" necesita el espacio
+  $("barra-compra-precio").innerHTML = precio
+    ? `<span class="barra-compra-monto">${escapeHTML(precio.textContent.replace(/\s*MXN$/, ""))}</span>${$("producto-precio-nota").hidden ? "" : "<small>Pagas al recibir</small>"}`
+    : "";
+  const botones = [...$("producto-accion").querySelectorAll("button, a.btn")].map(original => {
+    const copia = original.cloneNode(true);
+    copia.removeAttribute("id");
+    if (copia.dataset.action === "agregar") {
+      copia.classList.add("btn-icon");
+      copia.setAttribute("aria-label", "Agregar al carrito");
+      copia.innerHTML = icon("shopping-cart");
+    }
+    return copia;
+  });
+  $("barra-compra-botones").replaceChildren(...botones);
+  $("barra-compra").hidden = !p || !botones.length;
+}
+
+function vigilarBarraCompra() {
+  const barra = $("barra-compra");
+  if (!("IntersectionObserver" in window)) return;
+  // Con el margen de abajo tan grande, los botones solo "salen" al pasar por arriba de la pantalla, aunque el
+  // scroll sea tan rápido que nunca se vean
+  new IntersectionObserver(([entrada]) => {
+    const visible = !entrada.isIntersecting;
+    barra.classList.toggle("is-visible", visible);
+    barra.inert = !visible;
+  }, { rootMargin: "0px 0px 100000px 0px" }).observe($("producto-accion"));
+  barra.inert = true;
+}
+
+// ================= Carrusel de fotos =================
+// "1 de N" y la miniatura marcada
+function marcarPunto(i) {
+  const total = $("producto-miniaturas").children.length || 1;
+  $("producto-cuenta").textContent = `${i + 1} de ${total}`;
+  $("producto-miniaturas").querySelectorAll("button").forEach((boton, n) => boton.setAttribute("aria-pressed", String(n === i)));
+}
+
+// Flechas, "1 de N" y miniaturas solo si hay más de una foto (las miniaturas se ven a más de 40em)
 function pintarControles(fotos) {
-  $("producto-fotos").hidden = fotos.length < 2;
-  $("producto-puntos").innerHTML = fotos.length < 2 ? "" : fotos.map((_, i) =>
-    `<button type="button" class="carrusel-punto" data-action="foto-ir" data-i="${i}" aria-label="Ver foto ${i + 1} de ${fotos.length}"${i ? "" : ' aria-current="true"'}></button>`).join("");
+  const varias = fotos.length > 1;
+  $("producto-fotos").hidden = !varias;
+  $("producto-miniaturas").hidden = !varias;
+  $("producto-miniaturas").innerHTML = varias ? fotos.map((url, i) =>
+    `<button type="button" data-action="foto-ir" data-i="${i}" aria-label="Ver foto ${i + 1} de ${fotos.length}" aria-pressed="${i ? "false" : "true"}"><img src="${escapeHTML(url)}" alt="" loading="lazy" decoding="async"></button>`).join("") : "";
+  $("producto-cuenta").textContent = varias ? `1 de ${fotos.length}` : "";
+}
+
+// En pantallas táctiles la foto se desliza con el dedo
+function deslizarFotos(marco) {
+  let inicio = null;
+  marco.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "mouse") inicio = { x: event.clientX, y: event.clientY };
+  });
+  marco.addEventListener("pointerup", event => {
+    if (!inicio) return;
+    const dx = event.clientX - inicio.x;
+    const dy = event.clientY - inicio.y;
+    inicio = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return;
+    cambiarFotoAMano(c => (dx < 0 ? c.avanzar() : c.retroceder()));
+  });
+  marco.addEventListener("pointercancel", () => { inicio = null; });
 }
 
 function iniciarGaleria(fotos) {
@@ -64,6 +148,7 @@ function iniciarGaleria(fotos) {
   marco.classList.add("carrusel-marco");
   const carrusel = crearCarrusel(marco, fotos, { espera: 4000, alCambiar: marcarPunto });
   est.carrusel = carrusel;
+  deslizarFotos(marco);
   const galeria = marco.parentElement;
   galeria.addEventListener("mouseenter", () => { carrusel.pausado = true; });
   galeria.addEventListener("mouseleave", () => { carrusel.pausado = galeria.matches(":has(:focus-visible)"); });
@@ -131,6 +216,7 @@ function elegirColor(color, automatico = false) {
     // Ningún color disponible: un solo botón deshabilitado
     $("producto-accion").innerHTML = `<button type="button" class="btn secondary" disabled>${icon("shopping-cart")}Agotado en todos los colores</button>`;
   }
+  if (est.producto && $("barra-compra-botones")) pintarBarraCompra();
 }
 
 function pedirServicio(boton) {
@@ -306,6 +392,7 @@ async function borrarOpinion() {
 
 Object.assign(ACCIONES, {
   "pedir-servicio": el => pedirServicio(el),
+  "desc-alternar": () => alternarDescripcion(),
   "editar-opinion": () => {
     est.editando = true;
     renderOpinar();
@@ -330,11 +417,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   } catch (error) {
     document.title = "Producto no encontrado | Necutla";
     $("producto-nombre").textContent = error.status === 404 ? "Producto no encontrado" : "No se pudo cargar el producto";
+    $("producto-descripcion").hidden = false;
     $("producto-desc").textContent = error.message;
     $("producto-accion").innerHTML = `<a class="btn" href="/">Explorar las tiendas</a>`;
     return;
   }
   renderProducto();
+  vigilarBarraCompra();
   // Con click y no con change: tocar el color que ya venía marcado también debe mostrar su foto
   $("producto-color-opciones").addEventListener("click", event => {
     if (!event.target.matches('input[name="color"]')) return;

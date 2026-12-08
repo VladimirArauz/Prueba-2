@@ -33,6 +33,43 @@ async function api(path, { method = "GET", body } = {}) {
   return data;
 }
 
+// Igual que api(), pero con el avance de la subida (las fotos de Necutools: plan 2026-12-04-ficha-menus-y-subir-fotos).
+// alAvanzar recibe de 0 a 100; alEmpezar recibe la petición para poder cancelarla con abort().
+function apiConAvance(path, { method = "POST", body } = {}, { alAvanzar = () => {}, alEmpezar = () => {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, `/api${path}`);
+    xhr.withCredentials = true;
+    xhr.responseType = "text";
+    if (body !== undefined) xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.upload.addEventListener("progress", event => {
+      if (event.lengthComputable) alAvanzar(Math.round((event.loaded / event.total) * 100));
+    });
+    xhr.addEventListener("error", () => reject(new Error("No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.")));
+    xhr.addEventListener("abort", () => {
+      const error = new Error("Subida cancelada. Vuelve a guardar cuando quieras.");
+      error.cancelada = true;
+      reject(error);
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status === 204) return resolve(null);
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch { /* sin JSON */ }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const error = new Error(data.error || "No se pudo completar la acción. Intenta de nuevo.");
+        error.status = xhr.status;
+        error.datos = data;
+        return reject(error);
+      }
+      alAvanzar(100);
+      resolve(data);
+    });
+    alEmpezar(xhr);
+    alAvanzar(0); // la caja pasa a "Subiendo" desde que empieza, aunque el navegador tarde en avisar el avance
+    xhr.send(body === undefined ? null : JSON.stringify(body));
+  });
+}
+
 // ================= Formato =================
 function money(amount) {
   return "$" + Number(amount).toFixed(2) + " MXN";
@@ -1252,7 +1289,9 @@ const CON_MOUSE = window.matchMedia("(hover: hover) and (min-width: 861px)");
 const ES_CAJON = window.matchMedia("(max-width: 860px)");
 const CIERRE_NORMAL = 150;
 const CIERRE_RUMBO = 300; // ms de gracia mientras el cursor va en diagonal hacia el panel
+const APERTURA_INTENCION = 80; // ms quieto sobre "Tiendas" antes de abrir: cruzarlo de paso no lo abre
 let cierreTiendas = null;
+let aperturaTiendas = null;
 let puntoPrevio = null;
 
 function programarCierreTiendas(espera) {
@@ -1277,7 +1316,7 @@ function seguirCursor(event) {
   if (puntoPrevio && Math.hypot(actual.x - puntoPrevio.x, actual.y - puntoPrevio.y) < 4) return;
   const nav = document.getElementById("main-navbar");
   const panel = nav.querySelector(".side-flyout");
-  if (event.target.closest?.(".side-tiendas, .side-flyout")) {
+  if (event.target.closest?.(".side-tiendas, .side-flyout, .side-puente")) {
     nav.classList.remove("is-rumbo");
   } else if (vaHaciaPanel(puntoPrevio, actual, panel.getBoundingClientRect())) {
     nav.classList.add("is-rumbo");
@@ -1294,6 +1333,7 @@ function abrirTiendas(abrir, enfocar = false) {
   const boton = document.getElementById("side-tiendas-btn");
   if (!nav || !boton || !boton.dataset.action) return;
   clearTimeout(cierreTiendas);
+  clearTimeout(aperturaTiendas);
   nav.classList.toggle("is-open", abrir);
   boton.setAttribute("aria-expanded", String(abrir));
   if (abrir && CON_MOUSE.matches) {
@@ -1369,15 +1409,29 @@ function initBarraLateral() {
 
   // Hover: abre al entrar a "Tiendas" o al panel; cierra con una pequeña tolerancia al salir,
   // mayor si el cursor va rumbo al panel (seguirCursor)
+  // Puente invisible entre la barra y el panel (plan 2026-12-04-ficha-menus-y-subir-fotos): el panel está
+  // 12px a la derecha y, sin el puente, en ese hueco el cursor "salía" del menú
+  const puente = document.createElement("div");
+  puente.className = "side-puente";
+  puente.setAttribute("aria-hidden", "true");
+  nav.append(puente);
+
   nav.addEventListener("mouseover", event => {
     if (!CON_MOUSE.matches) return;
-    if (event.target.closest(".side-tiendas, .side-flyout")) {
+    const abierto = nav.classList.contains("is-open");
+    if (event.target.closest(".side-flyout, .side-puente") || (abierto && event.target.closest(".side-tiendas"))) {
       abrirTiendas(true);
-    } else if (nav.classList.contains("is-open")) {
-      programarCierreTiendas(esperaCierre());
+    } else if (event.target.closest(".side-tiendas")) {
+      // Abre solo si el cursor se queda sobre "Tiendas"; el clic abre al instante
+      clearTimeout(aperturaTiendas);
+      aperturaTiendas = setTimeout(() => abrirTiendas(true), APERTURA_INTENCION);
+    } else {
+      clearTimeout(aperturaTiendas);
+      if (abierto) programarCierreTiendas(esperaCierre());
     }
   });
   nav.addEventListener("mouseleave", () => {
+    clearTimeout(aperturaTiendas);
     if (!CON_MOUSE.matches || !nav.classList.contains("is-open")) return;
     programarCierreTiendas(esperaCierre());
   });
@@ -1395,6 +1449,14 @@ function initBarraLateral() {
       event.preventDefault();
       abrirTiendas(false);
       boton.focus();
+    } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && event.target.closest(".side-flyout")) {
+      // Arriba y abajo recorren las tiendas del panel (y dan la vuelta)
+      const tiendas = [...nav.querySelectorAll(".side-flyout .side-tienda")];
+      if (!tiendas.length) return;
+      event.preventDefault();
+      const i = tiendas.indexOf(document.activeElement);
+      const paso = event.key === "ArrowDown" ? 1 : -1;
+      tiendas[(i + paso + tiendas.length) % tiendas.length].focus();
     } else if (event.key === "Tab" && nav.classList.contains("is-drawer")) {
       const enfocables = enfocablesCajon(nav);
       const primero = enfocables[0];

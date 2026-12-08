@@ -109,17 +109,21 @@
 
     <article class="producto-detalle" id="producto" aria-live="polite">
       <div class="producto-galeria">
+        <div class="producto-miniaturas" id="producto-miniaturas" hidden></div>
         <div class="producto-img"><img id="producto-img" src="/imagenes/producto.svg" alt="" fetchpriority="high"></div>
         <div class="carrusel-controles" id="producto-fotos" hidden>
           <button type="button" class="btn secondary btn-sm btn-icon" data-action="foto-anterior" aria-label="Foto anterior"><svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg></button>
-          <div class="carrusel-puntos" id="producto-puntos"></div>
+          <p class="carrusel-cuenta" id="producto-cuenta"></p>
           <button type="button" class="btn secondary btn-sm btn-icon" data-action="foto-siguiente" aria-label="Foto siguiente"><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
         </div>
       </div>
       <div class="producto-info">
         <h1 id="producto-nombre"><span class="esqueleto esqueleto-titulo" aria-hidden="true"></span><span class="visually-hidden">Cargando producto</span></h1>
         <div id="producto-rating"></div>
-        <div id="producto-precio"></div>
+        <div class="producto-precio-caja">
+          <div id="producto-precio"></div>
+          <p class="precio-nota" id="producto-precio-nota" hidden>Precio final. Pagas al recibir.</p>
+        </div>
         <div class="card-tags" id="producto-tags"></div>
         <div class="offer-detail" id="producto-oferta"></div>
         <fieldset class="color-barra" id="producto-colores" hidden>
@@ -128,10 +132,24 @@
         </fieldset>
         <div id="producto-accion"></div>
         <div id="producto-wa"></div>
+        <ul class="producto-entrega" id="producto-entrega" hidden aria-label="Entrega y pago">
+          <li><svg class="icon" aria-hidden="true"><use href="#i-map-pin"></use></svg><p><strong>Entrega en el Metro</strong><span>Líneas azul y naranja. Acuerdas la estación y la hora con la tienda por WhatsApp.</span></p></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-banknote"></use></svg><p><strong>Pagas al recibir</strong><span>En efectivo o por transferencia.</span></p></li>
+          <li><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><p><strong>Lun a vie, 9:00 a 22:00</strong><span>Horario de entregas de las tiendas.</span></p></li>
+        </ul>
         <a class="producto-vendedor" id="producto-tienda" href="/" hidden></a>
+      </div>
+      <div class="producto-descripcion" id="producto-descripcion" hidden>
+        <h2 class="producto-desc-titulo">Descripción</h2>
         <p id="producto-desc"></p>
+        <button type="button" class="btn ghost btn-sm" id="producto-desc-btn" data-action="desc-alternar" aria-controls="producto-desc" aria-expanded="false" hidden>Ver la descripción completa</button>
       </div>
     </article>
+
+    <div class="barra-compra" id="barra-compra" hidden>
+      <p class="barra-compra-precio" id="barra-compra-precio"></p>
+      <div class="barra-compra-botones" id="barra-compra-botones"></div>
+    </div>
 
     <section class="opiniones" id="opiniones" aria-labelledby="opiniones-title" hidden>
       <div class="section-header-row">

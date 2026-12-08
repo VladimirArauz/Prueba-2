@@ -182,6 +182,18 @@ Cambiar la estructura de la base: agrega sentencias que se puedan repetir sin er
   producto solo si no estaba y abre `/carrito.html?ir=<clave>`: el carrito baja al grupo de esa tienda, lo marca
   (`.cart-group.is-destino`), le pone el foco y quita `?ir=` de la dirección. Sin sesión, "Iniciar sesión" regresa con
   el `?ir=`. La app hace lo mismo (`pedirAhora()` y `Carrito.destino`).
+- **Ficha con menos texto** (plan `2026-12-04-ficha-menus-y-subir-fotos`): miniaturas a la izquierda de la foto
+  (`#producto-miniaturas`, pintadas desde el servidor) y "1 de N"; el precio es el número grande, con "Precio final.
+  Pagas al recibir."; la entrega, el pago y el horario van en `#producto-entrega` (no en servicios); la descripción va
+  debajo de las fotos, recortada a 2 renglones. A 62em o menos, `.barra-compra` (precio y copias de los botones de la
+  caja) sale abajo cuando los botones de la caja se van por arriba.
+- **Menú "Tiendas"**: abre tras 80 ms quieto encima (o al instante con clic), `.side-puente` tapa el hueco de 12px entre
+  la barra y el panel, y con teclado: flecha derecha abre, arriba y abajo recorren, izquierda o Esc cierran.
+- **Caja para subir fotos en Necutools** (`crearZonaFoto()` en `public/js/necutools.js`): envuelve los 5 campos de
+  imagen. Se arrastra o se elige, muestra la vista previa (como `data:`: la CSP no permite `blob:`), revisa el tipo y
+  el tamaño antes de subir, y al guardar muestra el avance real (`apiConAvance()` en `comun.js`, con XMLHttpRequest)
+  con "Cancelar". "Quitar" sobre la foto guardada marca `quitar_imagen`. En el carrusel se eligen varias y se suben
+  una tras otra, solo las que caben. El borde punteado es una excepción de diseño solo de ese plan.
 - **Mientras carga**: las listas muestran esqueletos (bloques planos con la forma de las tarjetas,
   `pintarEsqueletos()` en `public/js/comun.js`) en lugar de un spinner. Con movimiento reducido no pulsan.
 - **Vista previa del enlace** (Open Graph): al mandar un enlace por WhatsApp sale una tarjeta con

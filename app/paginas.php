@@ -90,6 +90,7 @@ function og_de_producto(int $id): ?array
         'descripcion' => recortar($p['descripcion'] ?: "Pídelo en Necutla y mándale tu pedido por WhatsApp a {$f['tienda']}.", 150),
         'pagina' => titulo_pagina($sin_punto, "$sin_punto en {$f['tienda']}"),
         'varias_fotos' => count($p['fotos']) > 1,
+        'miniaturas' => count($p['fotos']) > 1 ? $p['fotos'] : [],
         // La foto principal y el nombre llegan pintados (plan 2026-11-22): la transición entre páginas (View
         // Transitions) llega a la foto real y no al dibujo de relleno
         'foto_principal' => $p['fotos'][0] ?? $p['imagen_url'],
@@ -438,6 +439,18 @@ function pagina_publica(string $ruta): ?Respuesta
     }
     // Los controles del carrusel llegan visibles: si aparecieran con el JS, en celular empujarían el texto
     if (!empty($og['varias_fotos'])) $html = str_replace('id="producto-fotos" hidden', 'id="producto-fotos"', $html);
+    // Las miniaturas y el "1 de N" también llegan pintados (plan 2026-12-04-ficha-menus-y-subir-fotos)
+    if (!empty($og['miniaturas'])) {
+        $total = count($og['miniaturas']);
+        $botones = '';
+        foreach ($og['miniaturas'] as $i => $url) {
+            $botones .= '<button type="button" data-action="foto-ir" data-i="' . $i . '" aria-label="Ver foto ' . ($i + 1) . " de $total\""
+                . ' aria-pressed="' . ($i ? 'false' : 'true') . '"><img src="' . $e($url) . '" alt="" loading="lazy" decoding="async"></button>';
+        }
+        $html = str_replace('<div class="producto-miniaturas" id="producto-miniaturas" hidden></div>',
+            '<div class="producto-miniaturas" id="producto-miniaturas">' . $botones . '</div>', $html);
+        $html = str_replace('<p class="carrusel-cuenta" id="producto-cuenta"></p>', "<p class=\"carrusel-cuenta\" id=\"producto-cuenta\">1 de $total</p>", $html);
+    }
     if (!empty($og['foto_principal'])) {
         $html = str_replace('<img id="producto-img" src="/imagenes/producto.svg" alt=""',
             '<img id="producto-img" src="' . $e($og['foto_principal']) . '" alt="' . $e($og['nombre_h1'] ?? '') . '"', $html);

@@ -76,6 +76,204 @@ async function leerImagen(input) {
   });
 }
 
+// ================= Caja para subir fotos (plan 2026-12-04-ficha-menus-y-subir-fotos) =================
+// Envuelve un <input type="file"> (mismo id y name) en una caja para arrastrar o elegir, con vista previa,
+// avance, error, "Cambiar foto" y "Quitar". Con opciones.quitar (la casilla quitar_imagen), "Quitar" sobre
+// la foto guardada la marca para borrarla al guardar.
+const TIPOS_IMAGEN = /^image\/(png|jpeg|webp|gif)$/;
+
+function pesoLegible(bytes) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// El mensaje dice qué pasó y cómo arreglarlo
+function problemaDeImagen(archivo) {
+  if (!TIPOS_IMAGEN.test(archivo.type)) return `"${archivo.name}" no es una foto. Elige un PNG, JPG, WebP o GIF.`;
+  if (archivo.size > MAX_IMAGE_BYTES) return `"${archivo.name}" pesa ${pesoLegible(archivo.size)}. Elige una de hasta 1 MB o redúcela antes de subirla.`;
+  return "";
+}
+
+function crearZonaFoto(input, opciones = {}) {
+  const varias = input.multiple;
+  const caja = document.createElement("div");
+  caja.className = "zona-foto";
+  caja.dataset.estado = "vacia";
+  input.classList.add("zona-foto-input");
+  input.before(caja);
+  caja.innerHTML = `
+    <div class="zona-foto-vacia">
+      ${icon("image-up", "zona-foto-icono")}
+      <p><strong>Arrastra ${varias ? "las fotos" : "la foto"} aquí</strong> o ${varias ? "elígelas" : "elígela"} de tu equipo</p>
+      <p class="form-hint">PNG, JPG, WebP o GIF, hasta 1 MB${varias ? " cada una" : ""}.</p>
+      <span class="btn secondary btn-sm" aria-hidden="true">${varias ? "Elegir fotos" : "Elegir foto"}</span>
+    </div>
+    <div class="zona-foto-arrastra">${icon("image-up", "zona-foto-icono")}<p><strong>Suelta ${varias ? "las fotos" : "la foto"} para agregarla${varias ? "s" : ""}</strong></p></div>
+    <div class="zona-foto-lista">
+      <img class="zona-foto-previa" alt="">
+      <div class="zona-foto-datos">
+        <p class="zona-foto-estado"></p>
+        <p class="zona-foto-nombre form-hint"></p>
+        <div class="zona-foto-barra" role="progressbar" aria-label="Avance de la subida" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
+        <div class="zona-foto-acciones">
+          <button type="button" class="btn secondary btn-sm" data-zona="cambiar">${varias ? "Cambiar fotos" : "Cambiar foto"}</button>
+          <button type="button" class="btn danger btn-sm" data-zona="quitar">${icon("x")}Quitar</button>
+          <button type="button" class="btn secondary btn-sm" data-zona="cancelar" hidden>Cancelar</button>
+        </div>
+      </div>
+    </div>
+    <div class="zona-foto-error">
+      <p class="zona-foto-mensaje" role="alert"></p>
+      <span class="btn secondary btn-sm" aria-hidden="true">Elegir otra foto</span>
+    </div>`;
+  caja.prepend(input);
+  const previa = caja.querySelector(".zona-foto-previa");
+  const estadoTexto = caja.querySelector(".zona-foto-estado");
+  const nombre = caja.querySelector(".zona-foto-nombre");
+  const barra = caja.querySelector(".zona-foto-barra");
+  const botonQuitar = caja.querySelector('[data-zona="quitar"]');
+  const botonCambiar = caja.querySelector('[data-zona="cambiar"]');
+  const botonCancelar = caja.querySelector('[data-zona="cancelar"]');
+  let url = null; // vista previa de lo elegido (data: URL: la CSP no permite blob:)
+  let turno = 0;
+  let actual = null; // la foto ya guardada (al editar)
+  let peticion = null;
+  let fondoEstado = "vacia";
+
+  const poner = estado => {
+    caja.dataset.estado = estado;
+    if (estado !== "arrastra") fondoEstado = estado;
+  };
+  const soltarUrl = () => { url = null; turno++; };
+  const mostrarFoto = (src, texto, detalle, conQuitar) => {
+    if (src) previa.src = src; else previa.removeAttribute("src");
+    estadoTexto.innerHTML = texto;
+    nombre.textContent = detalle;
+    botonQuitar.hidden = !conQuitar;
+    botonCambiar.hidden = false;
+    botonCancelar.hidden = true;
+    barra.hidden = true;
+    poner("lista");
+  };
+
+  function vacia(aviso = "") {
+    soltarUrl();
+    poner("vacia");
+    caja.querySelector(".zona-foto-vacia .form-hint").textContent = aviso || `PNG, JPG, WebP o GIF, hasta 1 MB${varias ? " cada una" : ""}.`;
+  }
+
+  function mostrarActual() {
+    if (actual) mostrarFoto(actual, "Foto actual", "Se conserva si no eliges otra.", Boolean(opciones.quitar));
+    else vacia();
+  }
+
+  function revisar() {
+    if (opciones.quitar) opciones.quitar.checked = false;
+    const archivos = [...input.files];
+    if (!archivos.length) return mostrarActual();
+    const malo = archivos.map(problemaDeImagen).find(Boolean);
+    if (malo) {
+      input.value = "";
+      caja.querySelector(".zona-foto-mensaje").innerHTML = `${icon("circle-alert")}<span>${escapeHTML(malo)}</span>`;
+      poner("error");
+      return;
+    }
+    soltarUrl();
+    const mio = turno;
+    url = "pendiente";
+    const lector = new FileReader();
+    lector.onload = () => { if (mio === turno) { url = lector.result; previa.src = url; } };
+    lector.readAsDataURL(archivos[0]);
+    const detalle = archivos.length > 1
+      ? `${archivos.length} fotos · ${pesoLegible(archivos.reduce((n, a) => n + a.size, 0))}`
+      : `${archivos[0].name} · ${pesoLegible(archivos[0].size)}`;
+    mostrarFoto("", `${icon("check")}${archivos.length > 1 ? `${archivos.length} fotos listas` : "Foto lista"}`,
+      `${detalle}. ${opciones.alGuardar || (varias ? "Se suben al guardar." : "Se sube al guardar.")}`, true);
+  }
+
+  input.addEventListener("change", revisar);
+  caja.addEventListener("click", event => {
+    const accion = event.target.closest("[data-zona]")?.dataset.zona;
+    if (accion === "cancelar") { if (peticion) peticion.abort(); return; }
+    if (accion === "quitar") {
+      input.value = "";
+      if (url) {
+        // Quitar una foto recién elegida regresa a la guardada (si hay)
+        soltarUrl();
+        mostrarActual();
+      } else if (actual && opciones.quitar) {
+        opciones.quitar.checked = true;
+        opciones.quitar.dispatchEvent(new Event("change", { bubbles: true }));
+        vacia("La foto actual se quitará al guardar. Elige otra si quieres reemplazarla.");
+      }
+      showToast("Foto quitada");
+      return;
+    }
+    if (accion === "cambiar" || (!accion && caja.dataset.estado !== "lista" && event.target !== input)) {
+      if (caja.dataset.estado === "subiendo") return;
+      input.click();
+    }
+  });
+  // La caja completa se abre con el teclado (el input recibe el foco)
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); input.click(); }
+  });
+  ["dragenter", "dragover"].forEach(tipo => caja.addEventListener(tipo, event => {
+    if (caja.dataset.estado === "subiendo") return;
+    event.preventDefault();
+    caja.dataset.estado = "arrastra";
+  }));
+  caja.addEventListener("dragleave", event => {
+    if (!caja.contains(event.relatedTarget) && caja.dataset.estado === "arrastra") caja.dataset.estado = fondoEstado;
+  });
+  caja.addEventListener("drop", event => {
+    event.preventDefault();
+    caja.dataset.estado = fondoEstado;
+    const archivos = [...(event.dataTransfer?.files || [])];
+    if (!archivos.length) return;
+    const datos = new DataTransfer();
+    (varias ? archivos : archivos.slice(0, 1)).forEach(a => datos.items.add(a));
+    input.files = datos.files;
+    // Como si se hubiera elegido: así el formulario también sabe que hay cambios sin guardar
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  input.form?.addEventListener("reset", () => { actual = null; queueMicrotask(vacia); });
+
+  const zona = {
+    // La foto guardada que se ve al editar (null si no tiene)
+    actual(src) { actual = src && !/\.svg(\?|$)/.test(src) ? src : null; input.value = ""; if (opciones.quitar) opciones.quitar.checked = false; mostrarActual(); },
+    limpiar() { actual = null; input.value = ""; vacia(); },
+    // Avance de la subida: texto como "Subiendo la foto" y porcentaje
+    subiendo(texto, porcentaje) {
+      poner("subiendo");
+      barra.hidden = false;
+      barra.setAttribute("aria-valuenow", String(porcentaje));
+      barra.firstElementChild.style.width = `${porcentaje}%`;
+      estadoTexto.textContent = `${texto}: ${porcentaje} %`;
+      botonCambiar.hidden = true;
+      botonQuitar.hidden = true;
+      botonCancelar.hidden = false;
+    },
+    peticion(xhr) { peticion = xhr; },
+    terminar() { peticion = null; barra.hidden = true; botonCancelar.hidden = true; if (caja.dataset.estado === "subiendo") revisar(); }
+  };
+  input.zona = zona;
+  return zona;
+}
+
+// Sube con avance si hay foto nueva; si no, como siempre
+async function guardarConFoto(input, ruta, opciones) {
+  const zona = input.zona;
+  if (!zona || !opciones.body.imagen) return api(ruta, opciones);
+  try {
+    return await apiConAvance(ruta, opciones, {
+      alEmpezar: xhr => zona.peticion(xhr),
+      alAvanzar: n => zona.subiendo("Subiendo la foto", n)
+    });
+  } finally {
+    zona.terminar();
+  }
+}
+
 function modoEdicion(form, nombreForm, editando, titulo, tituloEdicion) {
   form.querySelectorAll("[data-solo-edicion]").forEach(el => { el.hidden = !editando; });
   const cancelar = document.querySelector(`[data-action="cancelar"][data-form="${nombreForm}"]`);
@@ -111,6 +309,8 @@ function filaVacia(columnas, mensaje) {
 }
 
 function manejarError(error) {
+  // Cancelar una subida no es un error: solo se avisa
+  if (error.cancelada) return void showToast(error.message, "info");
   if (error.status === 401) {
     st.sesion = null;
     renderAcceso();
@@ -743,7 +943,7 @@ function editarTienda(id) {
   campo(form, "whatsapp").value = t.whatsapp.join(", ");
   campo(form, "orden").value = t.orden;
   campo(form, "visible").checked = t.visible;
-  campo(form, "quitar_imagen").checked = false;
+  campo(form, "imagen").zona?.actual(t.tiene_portada ? t.imagen_url : null);
   modoEdicion(form, "tienda", true, "Crear tienda", `Editar tienda: ${t.nombre}`);
   $("tienda-card").hidden = false;
   $("sub-btn-tienda").hidden = false;
@@ -779,8 +979,8 @@ async function guardarTienda(event) {
     };
     const editando = st.editando.tienda;
     const guardada = editando
-      ? await api(`/admin/tiendas/${editando.id}`, { method: "PUT", body })
-      : await api("/admin/tiendas", { method: "POST", body });
+      ? await guardarConFoto(campo(form, "imagen"), `/admin/tiendas/${editando.id}`, { method: "PUT", body })
+      : await guardarConFoto(campo(form, "imagen"), "/admin/tiendas", { method: "POST", body });
     cancelarTienda();
     await recargar("tiendas");
     showToast(`${editando ? "Tienda actualizada" : "Tienda creada"}: ${guardada.nombre}`);
@@ -1029,14 +1229,34 @@ async function guardarFoto(event) {
   const form = event.currentTarget;
   const p = productoEnEdicion();
   if (!p) return;
+  const input = campo(form, "imagen");
   await enviar(form, async () => {
     const d = destinoCarrusel(p);
-    const imagen = await leerImagen(campo(form, "imagen"));
-    if (!imagen) throw new Error("Elige la foto que quieres agregar.");
-    await api(d.ruta, { method: "POST", body: { imagen } });
-    await recargar("productos");
+    const elegidas = [...input.files];
+    if (!elegidas.length) throw new Error("Elige las fotos que quieres agregar.");
+    // Solo entran las que caben en el carrusel; las demás se avisan
+    const caben = Math.max(0, MAX_FOTOS_EXTRA - d.fotos.length);
+    const subir = elegidas.slice(0, caben);
+    let subidas = 0;
+    try {
+      for (const archivo of subir) {
+        const datos = new DataTransfer();
+        datos.items.add(archivo);
+        const imagen = await leerImagen({ files: datos.files });
+        const texto = subir.length > 1 ? `Subiendo la foto ${subidas + 1} de ${subir.length}` : "Subiendo la foto";
+        await apiConAvance(d.ruta, { method: "POST", body: { imagen } }, {
+          alEmpezar: xhr => input.zona.peticion(xhr),
+          alAvanzar: n => input.zona.subiendo(texto, n)
+        });
+        subidas++;
+      }
+    } finally {
+      input.zona.terminar();
+      if (subidas) await recargar("productos");
+    }
     form.reset();
-    showToast(`Foto agregada a ${d.sujeto}`);
+    const sobran = elegidas.length - subir.length;
+    showToast(`${subidas === 1 ? "Foto agregada" : `${subidas} fotos agregadas`} a ${d.sujeto}${sobran ? `. No entraron ${sobran}: el carrusel lleva hasta ${MAX_FOTOS_EXTRA} fotos más` : ""}`);
   });
 }
 
@@ -1115,7 +1335,7 @@ function editarColor(id) {
   campo(form, "orden").value = c.orden;
   campo(form, "stock").value = c.stock ?? "";
   campo(form, "disponible").checked = c.disponible;
-  campo(form, "imagen").value = "";
+  campo(form, "imagen").zona?.actual(c.imagen_url);
   modoColor(true);
   campo(form, "nombre").focus();
 }
@@ -1146,8 +1366,8 @@ async function guardarColor(event) {
     const editando = st.editando.color;
     if (!editando && !body.imagen) throw new Error("Sube la foto del producto en ese color.");
     const guardado = editando
-      ? await api(`/admin/colores/${editando.id}`, { method: "PUT", body })
-      : await api(`/admin/productos/${p.id}/colores`, { method: "POST", body });
+      ? await guardarConFoto(campo(form, "imagen"), `/admin/colores/${editando.id}`, { method: "PUT", body })
+      : await guardarConFoto(campo(form, "imagen"), `/admin/productos/${p.id}/colores`, { method: "POST", body });
     // Un color nuevo queda elegido para seguir con sus fotos
     if (!editando) st.carrusel = guardado.id;
     await recargar("productos");
@@ -1189,7 +1409,7 @@ function editarProducto(id) {
   campo(form, "orden").value = p.orden;
   campo(form, "descripcion").value = p.descripcion;
   campo(form, "visible").checked = p.visible;
-  campo(form, "quitar_imagen").checked = false;
+  campo(form, "imagen").zona?.actual(p.imagen_url);
   renderProductos();
   cancelarColor();
   modoEdicion(form, "producto", true, "Agregar producto o servicio", `Editar: ${p.nombre}`);
@@ -1235,8 +1455,8 @@ async function guardarProducto(event) {
     };
     const editando = st.editando.producto;
     const guardado = editando
-      ? await api(`/admin/productos/${editando.id}`, { method: "PUT", body })
-      : await api("/admin/productos", { method: "POST", body });
+      ? await guardarConFoto(campo(form, "imagen"), `/admin/productos/${editando.id}`, { method: "PUT", body })
+      : await guardarConFoto(campo(form, "imagen"), "/admin/productos", { method: "POST", body });
     cancelarProducto();
     await recargar("productos", "tiendas");
     // El stock guardado se muestra en el aviso para que se vea si es el que se escribió
@@ -1558,7 +1778,7 @@ function editarPromo(id) {
   campo(form, "descripcion").value = p.descripcion;
   campo(form, "destacada").checked = p.destacada;
   campo(form, "activa").checked = p.activa;
-  campo(form, "quitar_imagen").checked = false;
+  campo(form, "imagen").zona?.actual(p.imagen_url);
   $("promo-items").innerHTML = "";
   p.items.forEach(item => $("promo-items").insertAdjacentHTML("beforeend", filaItemPaquete(item)));
   modoEdicion(form, "promo", true, "Crear promoción de temporada", `Editar promoción: ${p.titulo}`);
@@ -1596,8 +1816,8 @@ async function guardarPromo(event) {
     };
     const editando = st.editando.promo;
     const guardada = editando
-      ? await api(`/admin/promociones/${editando.id}`, { method: "PUT", body })
-      : await api("/admin/promociones", { method: "POST", body });
+      ? await guardarConFoto(campo(form, "imagen"), `/admin/promociones/${editando.id}`, { method: "PUT", body })
+      : await guardarConFoto(campo(form, "imagen"), "/admin/promociones", { method: "POST", body });
     cancelarPromo();
     await recargar("promos");
     showToast(`${editando ? "Promoción actualizada" : "Promoción creada"}: ${guardada.titulo}`);
@@ -1956,6 +2176,11 @@ document.addEventListener("DOMContentLoaded", () => {
   $("form-producto").addEventListener("submit", guardarProducto);
   $("form-color").addEventListener("submit", guardarColor);
   $("form-foto").addEventListener("submit", guardarFoto);
+  crearZonaFoto($("tienda-imagen"), { quitar: campo($("form-tienda"), "quitar_imagen") });
+  crearZonaFoto($("prod-imagen"), { quitar: campo($("form-producto"), "quitar_imagen") });
+  crearZonaFoto($("color-imagen"));
+  crearZonaFoto($("foto-imagen"), { alGuardar: "Se suben al tocar Agregar fotos." });
+  crearZonaFoto($("promo-imagen"), { quitar: campo($("form-promo"), "quitar_imagen") });
   $("form-oferta").addEventListener("submit", guardarOferta);
   $("form-resena").addEventListener("submit", guardarResena);
   $("form-promo").addEventListener("submit", guardarPromo);
