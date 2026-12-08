@@ -219,8 +219,14 @@ Cambiar la estructura de la base: agrega sentencias que se puedan repetir sin er
 | `.btn.secondary` o `.btn.ghost` con `aria-pressed="true"` | Filtro, pestaña o sección seleccionada. Marca un estado, no una acción: nunca amarillo | "Todos", "Productos (12)" |
 | `.btn-sm`, `.btn-icon`, `.btn-block` | Tamaño (36px), solo icono (con `aria-label`) y ancho completo | |
 
-Estados: hover y presionado los da `style.css`. `disabled` lo pone gris en cualquier variante
-(agotado, sin datos). Mientras espera al servidor se usa `botonOcupado(boton)` / `botonListo(boton)` de
+`<a class="btn">` lleva a otra página ("Ver tienda"); `<button class="btn">` hace algo en esta ("Agregar al
+carrito"). Un botón sin variante es el principal: si no es la acción que avanza el flujo, lleva `.secondary`.
+
+Estados (plan 2026-12-07; todas las variantes los tienen): hover, presionado (`:active`, distinto del hover),
+foco (`:focus-visible`), deshabilitado, ocupado (`aria-busy`) y hecho (`.is-hecho`: fondo blanco con borde,
+para decir que la acción ya pasó). `disabled` lo pone gris en cualquier variante (agotado, sin datos) y gana
+sobre cualquier otro estado, también sobre `aria-pressed`. `botonHechoUnRato(boton, "Agregado al carrito")`
+deja el botón en "hecho" 2 s sin deshabilitarlo; `botonHecho(boton, texto)` lo deja así (WhatsApp). Mientras espera al servidor se usa `botonOcupado(boton)` / `botonListo(boton)` de
 `comun.js`: el texto cambia a la acción en curso ("Guardando producto"), sin spinner.
 
 Los botones de WhatsApp (pedido del carrito y servicios) usan `enviarPorWhatsApp(boton, numeros, mensaje,

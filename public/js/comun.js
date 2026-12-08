@@ -461,6 +461,26 @@ function botonHecho(boton, texto) {
   if (conFoco) boton.focus();
 }
 
+// Hecho por un rato (plan 2026-12-07): "Agregar al carrito" dice "Agregado al carrito" 2 s y regresa.
+// No deshabilita: se puede volver a tocar para sumar otra pieza. Los de solo icono cambian solo el icono.
+const HECHOS_UN_RATO = new WeakMap();
+function botonHechoUnRato(boton, texto, ms = 2000) {
+  if (!boton || !boton.isConnected) return;
+  const previo = HECHOS_UN_RATO.get(boton);
+  if (previo) clearTimeout(previo.temporizador);
+  const antes = previo ? previo.antes : boton.innerHTML;
+  const conTexto = boton.textContent.trim() !== "";
+  boton.innerHTML = conTexto ? `${icon("check")}${escapeHTML(texto)}` : icon("check");
+  boton.classList.add("is-hecho");
+  const temporizador = setTimeout(() => {
+    HECHOS_UN_RATO.delete(boton);
+    if (!boton.isConnected) return;
+    boton.innerHTML = antes;
+    boton.classList.remove("is-hecho");
+  }, matchMedia("(prefers-reduced-motion: reduce)").matches ? ms + 1000 : ms);
+  HECHOS_UN_RATO.set(boton, { antes, temporizador });
+}
+
 // ================= Esperar a que paren las llamadas (debounce, plan 2026-11-08) =================
 // fn corre una sola vez, ms después de la última llamada. .ya() la corre en seguida si había una pendiente.
 function conEspera(fn, ms) {
@@ -945,6 +965,7 @@ const ACCIONES = {
   agregar: el => {
     const { tipo, id, nombre, precio, tienda } = el.dataset;
     agregarAlCarrito(tipo, Number(id), nombre, Number(el.dataset.color) || null);
+    botonHechoUnRato(el, tipo === "paquete" ? "Paquete agregado" : "Agregado al carrito");
     medirCompra("add_to_cart", [itemMedido(tipo === "paquete" ? "Paquete" : "Producto", id, nombre, tienda || tiendaDeLaPagina, Number(precio))]);
   },
   // Agrega el producto (si aún no está) y lleva al carrito, al grupo de su tienda

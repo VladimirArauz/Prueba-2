@@ -66,6 +66,7 @@ Cómo se usa:
 | `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.6.0 y con commit y push (2026-11-29). Falta que el usuario pruebe el nombre en la barra con sesión en vivo | 2026-11-27 |
 | `2026-11-29-pedir-ahora-e-investigacion-de-pagos.md` | Aplicado (prompts 1 a 6) y subido a IONOS con la app 2.7.0 (2026-11-30), commit `dbb3eee` y push. Falta que el usuario lea la investigación y decida el modelo de pago | 2026-11-29 |
 | `2026-12-04-ficha-menus-y-subir-fotos.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.8.0 (2026-12-07), con commit y push de la web | 2026-12-04 |
+| `2026-12-07-variantes-de-boton.md` | En curso: Necutla aplicado (prompts 1 a 4), subido a IONOS con la app 2.9.0 y con commit y push de la web (2026-12-07). Falta que termine el plan de Tlapi | 2026-12-07 |
 
 ---
 
@@ -74,6 +75,8 @@ Cómo se usa:
 **Pruebas en el celular del usuario (2026-11-29, pedida por el usuario):** la app de prueba (`com.yancore.necutla.debug`) se instala al empezar cada prueba y se desinstala al terminar; la app normal no se toca. Por USB: `./gradlew -PsitioDebug=http://127.0.0.1:8081 assembleDebug` y `adb reverse tcp:8081 tcp:8081`; al final, `adb uninstall com.yancore.necutla.debug`, `adb reverse --remove tcp:8081` y la letra en 1.0.
 
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
+
+**Variantes de botón y app 2.9.0 (2026-12-07, subido):** (a) (Resuelto 2026-12-07: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-12-07: commit y push de la web; la app, commit solo local.) (c) `ataques.js` no se corrió: no cambió nada del servidor y deja datos en la base. (d) En la barra fija de la ficha de la app, el aviso "Agregado al carrito" tapa el botón de icono los 2 s que dura su estado hecho; el aviso ya confirma la acción. Si se quiere ver la palomita, subir el aviso sobre la barra. (e) **Tlapi:** el plan `~/Perros/plans/planes/2026-12-07-tecnicas-de-reels-de-necutla.md` lo ejecuta la sesión de `~/Perros` (`perros-19`), prompt por prompt, y esta sesión revisa cada uno. Al cerrar esta sesión iba en el prompt 2 de 10. Preguntas que van al usuario: los textos de la portada de Tlapi (prompt 4) y el borde punteado de su caja de fotos (prompt 8).
 
 **Pedir ahora, investigación de pagos y app 2.7.0 (2026-11-30, subido):** (a) (Resuelto 2026-11-30: commit `dbb3eee` y push de la web; la app, `2296b74`, solo local porque su repositorio no tiene remoto.) (b) El usuario lee `plans/investigaciones/2026-11-29-pagos-en-linea.md`, lo revisa con un contador y decide el modelo (la recomendación es que cada tienda cobre con su liga de pago o su CLABE); la sección "Pagos en línea" de Necutools va en un plan nuevo. (c) (Resuelto 2026-11-30: subido a IONOS, ver "Cambios hechos".) (d) En la app, con letra al 200 % el letrero de la tienda del carrito parte "Tecnolo/gía" (ya pasaba en la 2.6.0). (e) La 2.7.0 se probó en el teléfono del usuario contra el XAMPP local.
 
@@ -157,6 +160,31 @@ Cómo se usa:
 ---
 
 ## Cambios hechos
+
+### 2026-12-07: variantes de botón y app 2.9.0 subidas a IONOS (prompt 4)
+- Con permiso del usuario. Los 5 archivos del servidor eran la versión de `8b2f9a2` (comparados por SHA-256). Respaldo en `~/necutla/respaldos/2026-12-07-botones/antes.tar` (5 archivos, permisos 600). Subidos por rsync (644) y quedaron idénticos. Sin cambios en la base.
+- En vivo con `curl`: `/healthz`, `/p/47`, `style.css`, `js/comun.js` y `version.json` responden 200; `version.json` dice 2.9.0 y el APK bajado tiene el mismo SHA-256.
+- Chrome en vivo, sin crear datos (el carrito vive en el navegador): 8 de 8 a 1280 y 360 ("Agregado al carrito" aparece y regresa, sin scroll horizontal ni errores).
+- Commit y push de la web; la app, commit solo local (su repositorio no tiene remoto).
+
+### 2026-12-07: variantes de botón, segunda pasada, y app 2.9.0 (plan `2026-12-07-variantes-de-boton.md`, prompts 1 a 3, solo en local)
+- Pedido del usuario: aplicar el reel DfDuWCKsfqm (jiron.design, "cada variante tiene un propósito"; solo se leyó el texto). Ya se había aplicado el 2026-10-29; esta pasada cubrió los huecos.
+- **Web** (`public/style.css`, `public/js/comun.js`, `public/js/producto.js`, `README.md`):
+  - Propósito de cada variante en un comentario sobre `.btn` y en "Qué botón usar" del README, con `<a>` para navegar y `<button>` para hacer algo, los 6 estados y cuál gana.
+  - Presionado distinto del hover: `.ghost:active` con fondo `--gis` y borde `--tinta`; `.danger:active` y `.wa:active` con borde `--tinta`. Sin colores nuevos.
+  - El hover de lo elegido va con `:where([aria-pressed="true"])`: el deshabilitado le gana siempre.
+  - `.is-hecho` para todas las variantes (fondo `--hoja`, texto y borde `--tinta`; WhatsApp sigue en verde) y `botonHechoUnRato()`: "Agregar al carrito" dice "Agregado al carrito" (o "Paquete agregado") 2 s, 3 s con movimiento reducido, sin deshabilitarse. La barra fija de la ficha no copia el estado.
+  - Corregido el comentario viejo de los filtros.
+  - Auditoría con script: 6 páginas a 1280 y 360 y los 10 paneles de Necutools con un dueño temporal. 0 fallas (ningún grupo con 2 amarillos, ningún botón de icono sin nombre, ningún destructivo sin `.danger`); el único aviso fue Mi cuenta, que son 2 formularios distintos.
+  - Pruebas: matriz de estados 166 de 166 (ratón a 1280, táctil a 360 y movimiento reducido, contraste AA en cada estado, "Agregado al carrito" vuelve a sumar y regresa a los 2 s); 12 de 12 en páginas (CLS menor a 0.02, sin scroll horizontal ni errores).
+- **App 2.9.0** (`versionCode` 14; `ui/Comp.kt`, `ui/tema/Tema.kt`, `pantallas/Producto.kt`, `Comunes.kt`, `Buscar.kt`, `CarritoP.kt`):
+  - `Boton` y `BotonIcono` con color de presionado por variante (`SenalActive` y `WaOscuro`, los derivados de `--senal-active` y `--wa-oscuro`), deshabilitado como la web (fondo `Gis`, texto y borde `Texto2`) y parámetro `hecho` (icono `check`).
+  - `rememberHechoUnRato()` en los 4 botones de agregar; "Pedido abierto en WhatsApp" en blanco con verde.
+  - **Arreglos de paso (ya pasaban):** el texto de los botones tocaba el borde con 2 renglones (relleno vertical 0, ahora 8 dp y 6 dp el chico) y con letra al 200 % "Enviar pedido a Tecnología por WhatsApp" perdía "WhatsApp" (`maxLines` 2, ahora 3).
+  - **Probado en el teléfono del usuario** (debug contra el XAMPP por `adb reverse`, cliente temporal), al 100 % y 200 %: presionado de principal, secundario, WhatsApp y borrar; "Agregado al carrito" en tarjeta y ficha (suma y regresa); "Pedido abierto en WhatsApp"; "Agotado" deshabilitado (producto 6 con stock 0 un momento).
+  - Al terminar: debug desinstalada, `adb reverse` quitado, letra en 1.0, sin capturas en el teléfono. En la base local se borraron el cliente temporal, su pedido, sesiones y código, el admin temporal de la auditoría y sus 4 registros de bitácora, y `limites`; el producto 6 volvió a stock NULL. Quedan 31 clientes y 62 productos.
+  - Firma igual (`41:38:B7…7C:16:7D`), 3 000 466 bytes, SHA-256 `18c3d09a…aca658a54`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-2.9.0.apk` y en `public/app/` con `version.json`.
+- **Tlapi:** plan y prompts 1 a 10 en `~/Perros/plans/` con todo lo de los reels de Necutla que Tlapi no tenía (sin aviso de cookies, excepciones de movimiento de un solo plan ni app). Los ejecuta `perros-19`; el prompt 1 (variantes de botón) se revisó con `git diff` y se aprobó.
 
 ### 2026-12-07: ficha, menú "Tiendas", caja de fotos y app 2.8.0 subidos a IONOS (prompt 6)
 - Con permiso del usuario. Los 10 archivos del servidor eran la versión de `9d60670` (comparados por SHA-256). Respaldo en `~/necutla/respaldos/2026-12-04-ficha-y-fotos/antes.tar` (10 archivos, permisos 600). Subidos por rsync (644) y quedaron idénticos. Sin cambios en la base.

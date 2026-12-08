@@ -83,6 +83,7 @@ function pintarBarraCompra() {
     copia.removeAttribute("id");
     if (copia.dataset.action === "agregar") {
       copia.classList.add("btn-icon");
+      copia.classList.remove("is-hecho"); // si se copió mientras decía "Agregado al carrito"
       copia.setAttribute("aria-label", "Agregar al carrito");
       copia.innerHTML = icon("shopping-cart");
     }

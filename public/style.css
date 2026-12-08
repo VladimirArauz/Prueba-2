@@ -191,7 +191,15 @@ small, .text-sm {
   outline-color: #FFFFFF;
 }
 
-/* ================= Botones (borde 2px siempre) ================= */
+/* ================= Botones (borde 2px siempre) =================
+   Cada variante tiene un propósito (plan 2026-12-07, tabla "Qué botón usar" del README):
+   - .btn (amarillo): la acción que avanza el flujo. Una sola por grupo de acciones.
+   - .secondary: alternativas a la principal, filtros y pestañas (el elegido lleva aria-pressed="true").
+   - .ghost: acciones de poco peso (cerrar, ver más, quitar una búsqueda).
+   - .danger: borrar, vaciar o cancelar algo que no se recupera solo.
+   - .wa: solo para abrir WhatsApp.
+   Estados en todas: hover, presionado (:active), foco, deshabilitado, ocupado (aria-busy) y hecho (.is-hecho).
+   <a class="btn"> lleva a otra página; <button class="btn"> hace algo en esta. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -247,6 +255,12 @@ small, .text-sm {
   color: #FFFFFF;
 }
 
+/* Presionado distinto del hover también sin el escalón (táctil o movimiento reducido): el borde se
+   oscurece a --tinta (plan 2026-12-07) */
+.btn.danger:active {
+  border-color: var(--tinta);
+}
+
 .btn.wa {
   background: var(--wa);
   color: #FFFFFF;
@@ -258,10 +272,15 @@ small, .text-sm {
   background: var(--wa-oscuro);
 }
 
+.btn.wa:active {
+  border-color: var(--tinta);
+}
+
 /* Tercer estado del botón de WhatsApp (plan 2026-11-08): ya se abrió el chat; no vuelve a abrir otro */
 .btn.wa.is-hecho,
 .btn.wa.is-hecho:hover,
-.btn.wa.is-hecho:active {
+.btn.wa.is-hecho:active,
+.btn.wa.is-hecho[aria-disabled="true"] {
   background: var(--hoja);
   color: var(--wa);
   border-color: var(--wa);
@@ -279,6 +298,11 @@ small, .text-sm {
   background: transparent;
 }
 
+.btn.ghost:active {
+  border-color: var(--tinta);
+  background: var(--gis);
+}
+
 /* Filtro, pestaña o sección seleccionada: es un estado, no una acción, por eso nunca va en amarillo
    (plan 2026-11-07, estilo aprobado por el usuario) */
 .btn.secondary[aria-pressed="true"],
@@ -288,8 +312,8 @@ small, .text-sm {
   color: var(--hoja);
 }
 
-.btn.secondary[aria-pressed="true"]:hover,
-.btn.ghost[aria-pressed="true"]:hover {
+.btn.secondary:where([aria-pressed="true"]):hover,
+.btn.ghost:where([aria-pressed="true"]):hover {
   background: var(--tinta-2);
   border-color: var(--tinta-2);
 }
@@ -306,6 +330,17 @@ small, .text-sm {
 
 .btn[aria-busy="true"] {
   cursor: progress;
+}
+
+/* Hecho: la acción ya pasó ("Agregado al carrito", "Pedido abierto en WhatsApp"). Va después del
+   deshabilitado porque el de WhatsApp además lleva aria-disabled (otro toque no repite el pedido) */
+.btn.is-hecho,
+.btn.is-hecho:hover,
+.btn.is-hecho:active,
+.btn.is-hecho[aria-disabled="true"] {
+  background: var(--hoja);
+  color: var(--tinta);
+  border-color: var(--tinta);
 }
 
 .btn.btn-sm {
@@ -2220,7 +2255,7 @@ textarea {
 
 /* ================= CATÁLOGO DE VARIAS TIENDAS ================= */
 
-/* Pestañas y filtros: botones .btn-sm; el activo es el único amarillo del grupo */
+/* Pestañas y filtros: botones .btn-sm .secondary; el activo va en --tinta con aria-pressed (plan 2026-11-07) */
 .tabs,
 .filters {
   display: flex;
