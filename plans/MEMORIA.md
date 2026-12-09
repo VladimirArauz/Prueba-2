@@ -66,7 +66,7 @@ Cómo se usa:
 | `2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.6.0 y con commit y push (2026-11-29). Falta que el usuario pruebe el nombre en la barra con sesión en vivo | 2026-11-27 |
 | `2026-11-29-pedir-ahora-e-investigacion-de-pagos.md` | Aplicado (prompts 1 a 6) y subido a IONOS con la app 2.7.0 (2026-11-30), commit `dbb3eee` y push. Falta que el usuario lea la investigación y decida el modelo de pago | 2026-11-29 |
 | `2026-12-04-ficha-menus-y-subir-fotos.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.8.0 (2026-12-07), con commit y push de la web | 2026-12-04 |
-| `2026-12-07-variantes-de-boton.md` | En curso: Necutla aplicado (prompts 1 a 4), subido a IONOS con la app 2.9.0 y con commit y push de la web (2026-12-07). Falta que termine el plan de Tlapi | 2026-12-07 |
+| `2026-12-07-variantes-de-boton.md` | Aplicado: Necutla subido a IONOS con la app 2.9.0 (2026-12-07) y el plan de Tlapi terminado, subido a IONOS y con commit `99e0f1e` en su repositorio (2026-12-08) | 2026-12-07 |
 
 ---
 
@@ -76,7 +76,7 @@ Cómo se usa:
 
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
 
-**Variantes de botón y app 2.9.0 (2026-12-07, subido):** (a) (Resuelto 2026-12-07: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-12-07: commit y push de la web; la app, commit solo local.) (c) `ataques.js` no se corrió: no cambió nada del servidor y deja datos en la base. (d) En la barra fija de la ficha de la app, el aviso "Agregado al carrito" tapa el botón de icono los 2 s que dura su estado hecho; el aviso ya confirma la acción. Si se quiere ver la palomita, subir el aviso sobre la barra. (e) **Tlapi:** el plan `~/Perros/plans/planes/2026-12-07-tecnicas-de-reels-de-necutla.md` lo ejecuta la sesión de `~/Perros` (`perros-19`), prompt por prompt, y esta sesión revisa cada uno. Al cerrar esta sesión iba en el prompt 2 de 10. Preguntas que van al usuario: los textos de la portada de Tlapi (prompt 4) y el borde punteado de su caja de fotos (prompt 8).
+**Variantes de botón y app 2.9.0 (2026-12-07, subido):** (a) (Resuelto 2026-12-07: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-12-07: commit y push de la web; la app, commit solo local.) (c) `ataques.js` no se corrió: no cambió nada del servidor y deja datos en la base. (d) En la barra fija de la ficha de la app, el aviso "Agregado al carrito" tapa el botón de icono los 2 s que dura su estado hecho; el aviso ya confirma la acción. Si se quiere ver la palomita, subir el aviso sobre la barra. (e) (Resuelto 2026-12-08: el plan de Tlapi terminó y se subió a IONOS, ver "Cambios hechos".) Falta que el usuario mande https://tlapi.com.mx/ por WhatsApp para ver la vista previa nueva.
 
 **Pedir ahora, investigación de pagos y app 2.7.0 (2026-11-30, subido):** (a) (Resuelto 2026-11-30: commit `dbb3eee` y push de la web; la app, `2296b74`, solo local porque su repositorio no tiene remoto.) (b) El usuario lee `plans/investigaciones/2026-11-29-pagos-en-linea.md`, lo revisa con un contador y decide el modelo (la recomendación es que cada tienda cobre con su liga de pago o su CLABE); la sección "Pagos en línea" de Necutools va en un plan nuevo. (c) (Resuelto 2026-11-30: subido a IONOS, ver "Cambios hechos".) (d) En la app, con letra al 200 % el letrero de la tienda del carrito parte "Tecnolo/gía" (ya pasaba en la 2.6.0). (e) La 2.7.0 se probó en el teléfono del usuario contra el XAMPP local.
 
@@ -160,6 +160,12 @@ Cómo se usa:
 ---
 
 ## Cambios hechos
+
+### 2026-12-08: plan de Tlapi terminado y subido a IONOS
+- `perros-19` ejecutó los prompts 1 a 10 de `~/Perros/plans/planes/2026-12-07-tecnicas-de-reels-de-necutla.md` y esta sesión revisó cada uno con `git diff` y una regresión propia (12 de 12 en cada revisión).
+- Decisiones del usuario (2026-12-08): textos de la portada de Tlapi aprobados, palabra que gira quitada, la tarjeta del paseador sigue sin zona (privacidad) y la galería de la ficha serán fotos propias del paseador en un plan nuevo.
+- Subida a IONOS con permiso del usuario: los 13 archivos del servidor eran iguales a `b716d83` (SHA-256). Respaldo en `~/tlapi/respaldos/2026-12-08-reels/antes.tar` (permisos 600). Subidos por rsync, con `public/img/compartir.png` nueva. Sin cambios en la base. En vivo: 200 en las rutas, CORP en la imagen, caché pública de destacados, 11 etiquetas `og:`, Chrome 12 de 12 y CLS 0 a 1280 y 360.
+- Commit y push de Tlapi por `perros-19`: `99e0f1e`, igual a lo subido.
 
 ### 2026-12-07: variantes de botón y app 2.9.0 subidas a IONOS (prompt 4)
 - Con permiso del usuario. Los 5 archivos del servidor eran la versión de `8b2f9a2` (comparados por SHA-256). Respaldo en `~/necutla/respaldos/2026-12-07-botones/antes.tar` (5 archivos, permisos 600). Subidos por rsync (644) y quedaron idénticos. Sin cambios en la base.

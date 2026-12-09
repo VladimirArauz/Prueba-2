@@ -1,7 +1,7 @@
 # Plan: variantes de botón, segunda pasada (reel DfDuWCKsfqm) y plan de Tlapi
 
 - **Fecha:** 2026-12-07
-- **Estado:** en curso
+- **Estado:** aplicado
 - **Prompts:** `plans/prompts/2026-12-07-variantes-de-boton.md`
 - **Alcance:**
   - Web: `public/style.css`, `public/js/comun.js`, `public/js/producto.js` y `README.md`.
