@@ -67,6 +67,7 @@ Cómo se usa:
 | `2026-11-29-pedir-ahora-e-investigacion-de-pagos.md` | Aplicado (prompts 1 a 6) y subido a IONOS con la app 2.7.0 (2026-11-30), commit `dbb3eee` y push. Falta que el usuario lea la investigación y decida el modelo de pago | 2026-11-29 |
 | `2026-12-04-ficha-menus-y-subir-fotos.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.8.0 (2026-12-07), con commit y push de la web | 2026-12-04 |
 | `2026-12-07-variantes-de-boton.md` | Aplicado: Necutla subido a IONOS con la app 2.9.0 (2026-12-07) y el plan de Tlapi terminado, subido a IONOS y con commit `99e0f1e` en su repositorio (2026-12-08) | 2026-12-07 |
+| `2026-12-08-pedido-que-no-se-guardaba.md` | Aplicado, subido a IONOS con la app 2.9.1 (2026-12-09), con commit y push de la web. Falta decidir si se recupera el pedido de Navy | 2026-12-08 |
 
 ---
 
@@ -75,6 +76,8 @@ Cómo se usa:
 **Pruebas en el celular del usuario (2026-11-29, pedida por el usuario):** la app de prueba (`com.yancore.necutla.debug`) se instala al empezar cada prueba y se desinstala al terminar; la app normal no se toca. Por USB: `./gradlew -PsitioDebug=http://127.0.0.1:8081 assembleDebug` y `adb reverse tcp:8081 tcp:8081`; al final, `adb uninstall com.yancore.necutla.debug`, `adb reverse --remove tcp:8081` y la letra en 1.0.
 
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
+
+**Pedido que no se guardaba (2026-12-09, subido):** (a) Decidir si se recupera en la base el pedido de Navy (cliente 7 de IONOS, $180 a Tecnología, 8 de diciembre, 10:45 p.m.): cubos de carga de doble entrada (Blanco) y carcasas de uso rudo, 1 de cada uno. (b) `ataques.js` no se corrió: deja datos en la base y el cambio del servidor fue solo quitar el captcha del pedido. (c) Las apps 2.9.0 o anteriores siguen pidiendo el captcha antes de guardar (el servidor lo ignora): el arreglo completo llega al actualizarse a la 2.9.1.
 
 **Variantes de botón y app 2.9.0 (2026-12-07, subido):** (a) (Resuelto 2026-12-07: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-12-07: commit y push de la web; la app, commit solo local.) (c) `ataques.js` no se corrió: no cambió nada del servidor y deja datos en la base. (d) En la barra fija de la ficha de la app, el aviso "Agregado al carrito" tapa el botón de icono los 2 s que dura su estado hecho; el aviso ya confirma la acción. Si se quiere ver la palomita, subir el aviso sobre la barra. (e) (Resuelto 2026-12-08: el plan de Tlapi terminó y se subió a IONOS, ver "Cambios hechos".) Falta que el usuario mande https://tlapi.com.mx/ por WhatsApp para ver la vista previa nueva.
 
@@ -160,6 +163,13 @@ Cómo se usa:
 ---
 
 ## Cambios hechos
+
+### 2026-12-09: el pedido se guarda antes de abrir WhatsApp, sin captcha, y app 2.9.1 (plan `2026-12-08-pedido-que-no-se-guardaba.md`)
+- Problema: el pedido de Navy (8 de diciembre, 10:45 p.m.) salió por WhatsApp pero no llegó a Necutools. La web y la app abrían WhatsApp y luego esperaban a Turnstile en segundo plano; en el celular se quedaba ahí y el error se callaba.
+- `app/pedidos.php`: `POST /api/pedidos` ya no pide captcha (sigue pidiendo cuenta y con sus límites). `public/js/carrito.js`, `public/js/comun.js` (`api()` con `keepalive`) y `public/carrito.html` (sin `captcha.js`): el pedido sale antes de abrir WhatsApp y cualquier error se avisa. `scripts/seguridad/ataques.js`: `/api/pedidos` sale de las rutas con captcha.
+- App 2.9.1 (`versionCode` 15, `CarritoP.kt`): igual, en un alcance que no muere con la pantalla. Probada en el teléfono del usuario contra el XAMPP: el pedido quedó guardado al tocar y se abrió WhatsApp (no se mandó nada). Debug desinstalada, reverse quitado, letra en 1.0. Firma igual, 3 000 466 bytes, SHA-256 `fa31c8cc…94d5a17c`.
+- Web en local a 1280 y 360: el pedido sale antes de abrir WhatsApp y se guarda, sin errores. Datos temporales borrados (clientes 463 y 464, sus pedidos y sesiones, `limites`).
+- IONOS (con permiso del usuario): los 6 archivos del servidor eran iguales a `c9ecc5a`. Respaldo en `~/necutla/respaldos/2026-12-09-pedidos/antes.tar` (permisos 600). Subidos e idénticos. En vivo: 200 en las rutas, `version.json` dice 2.9.1 con el mismo SHA-256, el pedido sin sesión da 401 y Chrome no muestra errores en el carrito a 1280 ni a 360.
 
 ### 2026-12-08: plan de Tlapi terminado y subido a IONOS
 - `perros-19` ejecutó los prompts 1 a 10 de `~/Perros/plans/planes/2026-12-07-tecnicas-de-reels-de-necutla.md` y esta sesión revisó cada uno con `git diff` y una regresión propia (12 de 12 en cada revisión).

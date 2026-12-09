@@ -327,8 +327,10 @@ function rutas_pedidos(): void
         limitar('pedidos', 40, UNA_HORA, 'Enviaste muchos pedidos seguidos. Espera un rato y vuelve a intentar.');
         $clave = is_string(campo('clave')) ? campo('clave') : '';
         if (!preg_match('/^(tienda|paquete)-([1-9][0-9]{0,9})$/', $clave, $m)) throw dato_invalido('El pedido no es válido.');
+        // Sin captcha: ya pide cuenta (entrar pasó por Turnstile y el código por correo) y lo frenan los límites.
+        // Con captcha, el pedido se guardaba después de abrir WhatsApp y en el celular se quedaba sin guardar
+        // (el navegador o la app quedan en segundo plano). El campo "captcha" de las apps viejas se ignora.
         $cliente = requiere_comprador();
-        exigir_captcha('pedido');
 
         $grupo = null;
         foreach (calcular_carrito(leer_carrito(cuerpo()))['grupos'] as $g) if ($g['clave'] === $clave) $grupo = $g;

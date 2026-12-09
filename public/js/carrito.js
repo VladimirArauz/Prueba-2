@@ -70,7 +70,6 @@ function grupoHTML(grupo) {
         </button>
       </div>
       <p class="cart-privacidad">Guardamos el pedido con tu cuenta y la tienda ve tu nombre para darle seguimiento.</p>
-      <div class="captcha" data-captcha="${escapeHTML(grupo.clave)}"></div>
       <div data-enviado="${escapeHTML(grupo.clave)}"></div>
     </section>`;
 }
@@ -241,19 +240,19 @@ function medirPedido(grupo) {
   medirCompra("begin_checkout", items, `pedido-${grupo.clave}-${grupo.items.map(i => `${claveDe(i)}x${i.cantidad}`).join(",")}`);
 }
 
-// Guarda el pedido para el resumen de Necutools. No bloquea: WhatsApp ya se abrió. Solo avisa si venció la sesión.
-// El captcha casi nunca se ve; si Cloudflare duda, su recuadro aparece arriba del aviso "Ya lo envié".
+// Guarda el pedido para Necutools y Mis pedidos. Sale antes de abrir WhatsApp y con keepalive: en el celular,
+// al abrir WhatsApp el navegador queda en segundo plano y antes el pedido a veces no llegaba (2026-12-08).
 async function registrarPedido(grupo) {
   const items = grupo.items.map(i => ({ tipo: i.tipo, id: i.id, ...(i.color ? { color: i.color.id } : {}), cantidad: i.cantidad }));
   const firma = `${grupo.clave}|${items.map(i => `${claveItem(i)}x${i.cantidad}`).join(",")}`;
   if (registrados.has(firma)) return;
   registrados.add(firma);
   try {
-    const captcha = await tokenCaptcha(document.querySelector(`[data-captcha="${CSS.escape(grupo.clave)}"]`), "pedido");
-    await api("/pedidos", { method: "POST", body: { clave: grupo.clave, items, captcha } });
+    await api("/pedidos", { method: "POST", body: { clave: grupo.clave, items }, keepalive: true });
   } catch (e) {
     registrados.delete(firma);
-    if (e.status === 401 || e.status === 403) avisarError(e.message);
+    avisarError(e.status === 401 || e.status === 403 ? e.message
+      : `Tu mensaje de WhatsApp está listo, pero el pedido no se guardó en Necutla: ${e.message}`);
   }
 }
 
@@ -273,8 +272,9 @@ function enviar(boton) {
   const grupo = grupos.find(g => g.clave === clave);
   if (!grupo || boton.classList.contains("is-hecho") || cargarConEspera.pendiente() || !nombreListo()) return;
   const contenedor = document.querySelector(`[data-enviado="${CSS.escape(clave)}"]`);
-  if (!enviarPorWhatsApp(boton, grupo.whatsapp, mensajeDe(grupo), contenedor, "Pedido abierto en WhatsApp")) return;
-  registrarPedido(grupo);
+  if (!grupo.whatsapp.length) return avisarError("Esta tienda todavía no tiene números de WhatsApp. Intenta más tarde.");
+  registrarPedido(grupo); // primero: la petición sale antes de que WhatsApp mande el navegador a segundo plano
+  enviarPorWhatsApp(boton, grupo.whatsapp, mensajeDe(grupo), contenedor, "Pedido abierto en WhatsApp");
   medirPedido(grupo);
   ofrecerAvisos(contenedor); // ¿Te avisamos cuando cambie tu pedido? (si aún no hay avisos en este navegador)
   const claves = grupo.items.map(claveDe).join(",");

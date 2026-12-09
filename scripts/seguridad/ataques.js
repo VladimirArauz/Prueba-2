@@ -33,7 +33,7 @@ const nuevaIp = () => { ipSeq += 1; return `10.${(ipSeq >> 16) & 255}.${(ipSeq >
 // Rutas con captcha (app/captcha.php). En local, app/config.php usa las llaves de prueba de Cloudflare
 // (site_key 1x00000000000000000000AA, secret 1x0000000000000000000000000000000AA), que aceptan este token.
 const TOKEN_PRUEBA = "XXXX.DUMMY.TOKEN.XXXX";
-const CON_CAPTCHA = /^\/api\/(clientes\/(login|registro|restablecer|codigo\/reenviar)|pedidos|productos\/\d+\/resena)$/;
+const CON_CAPTCHA = /^\/api\/(clientes\/(login|registro|restablecer|codigo\/reenviar)|productos\/\d+\/resena)$/;
 
 // Para pedir hace falta cuenta: las pruebas de pedidos usan esta, salvo las que piden sinSesion
 let comprador = null;
@@ -1102,7 +1102,6 @@ async function main() {
       ["POST", "/api/clientes/registro", datosCliente("captcha")],
       ["POST", "/api/clientes/restablecer", { identificador: "nadie" }],
       ["POST", "/api/clientes/codigo/reenviar", {}],
-      ["POST", "/api/pedidos", { clave: `tienda-${A.id}`, items: [{ tipo: "producto", id: prodA, cantidad: 1 }] }],
     ];
     for (const [metodo, ruta, body] of rutasCaptcha) {
       await prueba("N11", `${ruta} sin token del captcha → 400`, async () => {

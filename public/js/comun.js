@@ -10,8 +10,9 @@ const CARRITOS_VIEJOS = ["necutla_carrito_global", "carrito_ropa", "carrito_tecn
 const MAX_CANTIDAD = 99;
 
 // ================= API =================
-async function api(path, { method = "GET", body } = {}) {
-  const options = { method, headers: {}, credentials: "same-origin" };
+async function api(path, { method = "GET", body, keepalive = false } = {}) {
+  // keepalive: la petición sigue aunque la pestaña pase a segundo plano o se cierre (el pedido al abrir WhatsApp)
+  const options = { method, headers: {}, credentials: "same-origin", keepalive };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);
