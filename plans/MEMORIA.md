@@ -67,7 +67,7 @@ Cómo se usa:
 | `2026-11-29-pedir-ahora-e-investigacion-de-pagos.md` | Aplicado (prompts 1 a 6) y subido a IONOS con la app 2.7.0 (2026-11-30), commit `dbb3eee` y push. Falta que el usuario lea la investigación y decida el modelo de pago | 2026-11-29 |
 | `2026-12-04-ficha-menus-y-subir-fotos.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.8.0 (2026-12-07), con commit y push de la web | 2026-12-04 |
 | `2026-12-07-variantes-de-boton.md` | Aplicado: Necutla subido a IONOS con la app 2.9.0 (2026-12-07) y el plan de Tlapi terminado, subido a IONOS y con commit `99e0f1e` en su repositorio (2026-12-08) | 2026-12-07 |
-| `2026-12-08-pedido-que-no-se-guardaba.md` | Aplicado, subido a IONOS con la app 2.9.1 (2026-12-09), con commit y push de la web. Falta decidir si se recupera el pedido de Navy | 2026-12-08 |
+| `2026-12-08-pedido-que-no-se-guardaba.md` | Aplicado, subido a IONOS con la app 2.9.1 (2026-12-09), con commit y push de la web. El pedido de Navy se capturó a mano (#8) | 2026-12-08 |
 
 ---
 
@@ -77,7 +77,7 @@ Cómo se usa:
 
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
 
-**Pedido que no se guardaba (2026-12-09, subido):** (a) Decidir si se recupera en la base el pedido de Navy (cliente 7 de IONOS, $180 a Tecnología, 8 de diciembre, 10:45 p.m.): cubos de carga de doble entrada (Blanco) y carcasas de uso rudo, 1 de cada uno. (b) `ataques.js` no se corrió: deja datos en la base y el cambio del servidor fue solo quitar el captcha del pedido. (c) Las apps 2.9.0 o anteriores siguen pidiendo el captcha antes de guardar (el servidor lo ignora): el arreglo completo llega al actualizarse a la 2.9.1.
+**Pedido que no se guardaba (2026-12-09, subido):** (a) (Resuelto 2026-12-09: el pedido de Navy se capturó en IONOS como #8, ver "Cambios hechos".) (b) `ataques.js` no se corrió: deja datos en la base y el cambio del servidor fue solo quitar el captcha del pedido. (c) Las apps 2.9.0 o anteriores siguen pidiendo el captcha antes de guardar (el servidor lo ignora): el arreglo completo llega al actualizarse a la 2.9.1.
 
 **Variantes de botón y app 2.9.0 (2026-12-07, subido):** (a) (Resuelto 2026-12-07: subido a IONOS, ver "Cambios hechos".) (b) (Resuelto 2026-12-07: commit y push de la web; la app, commit solo local.) (c) `ataques.js` no se corrió: no cambió nada del servidor y deja datos en la base. (d) En la barra fija de la ficha de la app, el aviso "Agregado al carrito" tapa el botón de icono los 2 s que dura su estado hecho; el aviso ya confirma la acción. Si se quiere ver la palomita, subir el aviso sobre la barra. (e) (Resuelto 2026-12-08: el plan de Tlapi terminó y se subió a IONOS, ver "Cambios hechos".) Falta que el usuario mande https://tlapi.com.mx/ por WhatsApp para ver la vista previa nueva.
 
@@ -163,6 +163,9 @@ Cómo se usa:
 ---
 
 ## Cambios hechos
+
+### 2026-12-09: pedido de Navy capturado a mano en IONOS
+- Con permiso del usuario. Pedido #8: Tecnología (stand 2), cliente 7 (Navy), en proceso, $180 y 2 piezas, con `creado_en` 2026-12-09 04:45 UTC (10:45 p.m. del 8 de diciembre). Son 1 cubo de carga de doble entrada (producto 52, color 3 Blanco, $80) y 1 carcasa de uso rudo (producto 51, $100), igual que el mensaje de WhatsApp. Se insertó en una transacción con el mismo formato que guarda `POST /api/pedidos`, sin huella. No se mandó aviso a los vendedores ni se tocó el stock (eso pasa al marcarlo pagado). El script se borró del servidor.
 
 ### 2026-12-09: el pedido se guarda antes de abrir WhatsApp, sin captcha, y app 2.9.1 (plan `2026-12-08-pedido-que-no-se-guardaba.md`)
 - Problema: el pedido de Navy (8 de diciembre, 10:45 p.m.) salió por WhatsApp pero no llegó a Necutools. La web y la app abrían WhatsApp y luego esperaban a Turnstile en segundo plano; en el celular se quedaba ahí y el error se callaba.
