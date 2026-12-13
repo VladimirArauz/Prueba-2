@@ -127,7 +127,12 @@
           <span class="total-amount" id="cart-total-amount">$0.00 MXN</span>
         </div>
 
-        <div class="cart-summary-fields">
+        <div class="notice" id="cart-sin-cuenta" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+          <span>Para enviar el pedido te pediremos entrar con tu correo. Lo que agregaste no se pierde.</span>
+        </div>
+
+        <div class="cart-summary-fields" id="cart-campos">
           <div class="form-group">
             <label for="order-customer-name">Tu nombre</label>
             <input type="text" id="order-customer-name" maxlength="80" placeholder="Ej. Juan Pérez" autocomplete="name" required aria-describedby="order-customer-name-estado">

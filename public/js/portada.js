@@ -19,13 +19,21 @@ const FOTOS_TIENDAS = {
   libros: { alt: "Estantería de madera llena de libros", autor: "Pickawood", perfil: "https://unsplash.com/@pickawood" }
 };
 
+// Tiendas creadas después con otro slug que usan una de las fotos de arriba (plan 2026-12-12)
+const FOTO_PARECIDA = { dulceria: "dulces" };
+
 // Ancho de la foto de cada tienda: 7 en fila, 4 (≤992px) y casi 3 en celular
 const TAMANOS_FOTO = "(max-width: 640px) 30vw, (max-width: 992px) 23vw, 160px";
 
 // La foto de Unsplash de la tienda, o null si tiene portada propia o no hay foto para ella
 function fotoDe(t) {
   const relleno = !t.imagen_url || /^\/imagenes\/[a-z0-9-]+\.svg$/.test(t.imagen_url);
-  return relleno && Object.hasOwn(FOTOS_TIENDAS, t.slug) ? FOTOS_TIENDAS[t.slug] : null;
+  const slug = slugFoto(t);
+  return relleno && Object.hasOwn(FOTOS_TIENDAS, slug) ? FOTOS_TIENDAS[slug] : null;
+}
+
+function slugFoto(t) {
+  return Object.hasOwn(FOTO_PARECIDA, t.slug) ? FOTO_PARECIDA[t.slug] : t.slug;
 }
 
 function imagenTarjeta(t) {
@@ -36,7 +44,7 @@ function imagenTarjeta(t) {
     if (relleno) return `<span class="tienda-tile-foto tienda-tile-icono">${icon(t.icono || "store")}</span>`;
     return `<span class="tienda-tile-foto"><img src="${escapeHTML(t.imagen_url)}" alt="" loading="lazy" decoding="async"></span>`;
   }
-  const base = `/imagenes/tiendas/${escapeHTML(t.slug)}`;
+  const base = `/imagenes/tiendas/${escapeHTML(slugFoto(t))}`;
   return `<span class="tienda-tile-foto"><img src="${base}-640.webp" srcset="${base}-640.webp 640w, ${base}-1280.webp 1280w"
     sizes="${TAMANOS_FOTO}" width="1280" height="800" alt="" loading="lazy" decoding="async"></span>`;
 }

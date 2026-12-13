@@ -64,12 +64,8 @@ function grupoHTML(grupo) {
           <div class="total-line"><span>Ofertas de hoy</span><span>−${money(grupo.descuento)}</span></div>` : ""}
         <div class="total-line total-final"><span>Total</span><span>${money(grupo.total)}</span></div>
       </div>
-      <div class="cart-group-actions">
-        <button type="button" class="btn wa" data-action="enviar" data-clave="${escapeHTML(grupo.clave)}">
-          ${icon("message-circle")}Enviar pedido a ${escapeHTML(grupo.nombre)} por WhatsApp
-        </button>
-      </div>
-      <p class="cart-privacidad">Guardamos el pedido con tu cuenta y la tienda ve tu nombre para darle seguimiento.</p>
+      <div class="cart-group-actions">${botonEnviar(grupo)}</div>
+      ${puedePedir() ? `<p class="cart-privacidad">Guardamos el pedido con tu cuenta y la tienda ve tu nombre para darle seguimiento.</p>` : ""}
       <div data-enviado="${escapeHTML(grupo.clave)}"></div>
     </section>`;
 }
@@ -87,24 +83,30 @@ function renderVacio() {
     </div>`;
 }
 
-// Lo agregado se queda guardado en el navegador: al entrar, regresa al carrito y sigue ahí
-function renderSinCuenta() {
-  const incompleta = Boolean(compra && compra.autenticado);
-  document.getElementById("cart-summary").hidden = true;
-  document.getElementById("cart-groups").innerHTML = `
-    <div class="cart-items-card">
-      <div class="cart-empty">
-        ${icon("user", "icon-lg")}
-        <h3>${incompleta ? "Completa tu cuenta para ver tu carrito" : "Inicia sesión para ver tu carrito"}</h3>
-        <p>Necesitas una cuenta para mandar pedidos. Lo que agregaste se queda guardado.</p>
-        <a class="btn" href="${escapeHTML(rutaACuenta())}">${incompleta ? "Completar mi cuenta" : "Iniciar sesión"}</a>
-      </div>
-    </div>`;
+// Sin sesión el carrito se ve completo, con precios; la cuenta se pide solo al enviar (plan 2026-12-12).
+// Lo agregado se queda guardado en el navegador: al entrar, cuenta.html regresa al carrito y sigue ahí.
+function botonEnviar(grupo) {
+  if (!puedePedir()) {
+    const incompleta = Boolean(compra && compra.autenticado);
+    return `<a class="btn wa" href="${escapeHTML(rutaACuenta("/carrito.html"))}">
+          ${icon("log-in")}${incompleta ? "Completar mi cuenta y enviar" : `Entrar y enviar a ${escapeHTML(grupo.nombre)}`}
+        </a>`;
+  }
+  return `<button type="button" class="btn wa" data-action="enviar" data-clave="${escapeHTML(grupo.clave)}">
+          ${icon("message-circle")}Enviar pedido a ${escapeHTML(grupo.nombre)} por WhatsApp
+        </button>`;
+}
+
+function pintarDatos() {
+  const conCuenta = puedePedir();
+  document.getElementById("cart-sin-cuenta").hidden = conCuenta;
+  document.getElementById("cart-campos").hidden = !conCuenta;
 }
 
 function render() {
   if (!grupos.length) return renderVacio();
   document.getElementById("cart-summary").hidden = false;
+  pintarDatos();
   document.getElementById("cart-groups").innerHTML = grupos.map(grupoHTML).join("");
   const total = grupos.reduce((suma, g) => suma + g.total, 0);
   document.getElementById("cart-total-amount").textContent = money(total);
@@ -311,7 +313,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   // (CLS de 0.24). Con sesión (el nombre en la barra o la pista de comun.js) sale desde el principio.
   if (conItems && (document.querySelector(".barra-nombre") || pistaCuenta())) document.getElementById("cart-summary").hidden = false;
   await sesionCompra();
-  if (conItems && !puedePedir()) return renderSinCuenta();
   const nombre = document.getElementById("order-customer-name");
   if (compra && compra.nombre) nombre.value = compra.nombre;
   nombre.addEventListener("input", () => { if (nombre.value.trim()) nombreListo(); });
