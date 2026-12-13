@@ -13,6 +13,18 @@ const TODOS_LOS_DIAS = [0, 1, 2, 3, 4, 5, 6];
 const ROLES = ['dueno', 'encargado'];
 const MAX_COLORES = 12;
 const MAX_FOTOS_EXTRA = 5; // Además de la principal: 6 por producto
+// Topes por tienda: un encargado con la sesión robada no puede llenar la base ni la portada
+const MAX_PRODUCTOS_TIENDA = 500;
+const MAX_SUBCATEGORIAS_TIENDA = 50;
+const MAX_OFERTAS_TIENDA = 200;
+
+function exigir_cupo_tienda(string $tabla, int $standId, int $max, string $que): void
+{
+    if (!in_array($tabla, ['productos', 'subcategorias', 'ofertas'], true)) throw new LogicException($tabla);
+    if ((int) valor("SELECT COUNT(*) FROM $tabla WHERE stand_id = ?", [$standId]) >= $max) {
+        throw dato_invalido("Una tienda puede tener hasta $max $que. Elimina alguno para agregar otro.");
+    }
+}
 const BITACORA_POR_PAGINA = 50;
 const CORREO_REPETIDO = 'Ese correo ya lo usa otro usuario de Necutools.';
 // Deben existir en public/iconos.js
@@ -480,6 +492,7 @@ function rutas_admin(): void
         $admin = requiere_admin();
         $stand = exigir_stand($idRuta);
         $d = $datosSub(cuerpo());
+        exigir_cupo_tienda('subcategorias', (int) $stand['id'], MAX_SUBCATEGORIAS_TIENDA, 'subcategorías');
         try {
             q('INSERT INTO subcategorias (stand_id, nombre, slug, orden) VALUES (?, ?, ?, ?)', [$stand['id'], $d['nombre'], $d['slug'], $d['orden']]);
         } catch (PDOException $e) {
@@ -562,6 +575,7 @@ function rutas_admin(): void
         $admin = requiere_admin();
         $d = datos_producto(cuerpo());
         if ($d['tipo'] === 'producto' && $d['stock'] === null) throw dato_invalido(FALTA_STOCK);
+        exigir_cupo_tienda('productos', (int) $d['standId'], MAX_PRODUCTOS_TIENDA, 'productos y servicios');
         q("INSERT INTO productos (stand_id, subcategoria_id, tipo, nombre, precio_modo, precio, disponibilidad, stock, stock_minimo, descripcion,
                                   visible, orden, imagen, imagen_tipo, categoria)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT nombre FROM subcategorias WHERE id = ?), 'General'))",
@@ -582,6 +596,7 @@ function rutas_admin(): void
         $antes = fila('SELECT p.stock, EXISTS (SELECT 1 FROM producto_colores c WHERE c.producto_id = p.id) AS con_colores FROM productos p WHERE p.id = ?', [$producto['id']]);
         $stockPropio = $d['tipo'] === 'producto' && !a_bool($antes['con_colores']);
         if ($stockPropio && $d['stock'] === null) throw dato_invalido(FALTA_STOCK);
+        if ((int) $d['standId'] !== (int) $producto['stand_id']) exigir_cupo_tienda('productos', (int) $d['standId'], MAX_PRODUCTOS_TIENDA, 'productos y servicios');
         q("UPDATE productos SET stand_id = ?, subcategoria_id = ?, tipo = ?, nombre = ?, precio_modo = ?, precio = ?,
              disponibilidad = ?, stock = IF(?, ?, IF(? = 'servicio', NULL, stock)), stock_minimo = ?, descripcion = ?, visible = ?, orden = ?,
              imagen = CASE WHEN ? THEN ? WHEN ? THEN NULL ELSE imagen END,
@@ -770,6 +785,7 @@ function rutas_admin(): void
     post('/api/admin/ofertas', function () {
         $admin = requiere_admin();
         $d = datos_oferta(cuerpo());
+        exigir_cupo_tienda('ofertas', (int) $d['standId'], MAX_OFERTAS_TIENDA, 'ofertas');
         q('INSERT INTO ofertas (stand_id, producto_id, subcategoria_id, titulo, descripcion, tipo, valor, dias, activa, clase, temporada, inicio, fin, piezas)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [$d['standId'], $d['productoId'], $d['subcategoriaId'], $d['titulo'], $d['descripcion'], $d['tipo'], $d['valor'], $d['dias'], $d['activa'],
@@ -783,6 +799,7 @@ function rutas_admin(): void
         $admin = requiere_admin();
         $oferta = exigir_oferta($idRuta);
         $d = datos_oferta(cuerpo());
+        if ((int) $d['standId'] !== (int) $oferta['stand_id']) exigir_cupo_tienda('ofertas', (int) $d['standId'], MAX_OFERTAS_TIENDA, 'ofertas');
         q('UPDATE ofertas SET stand_id = ?, producto_id = ?, subcategoria_id = ?, titulo = ?, descripcion = ?, tipo = ?, valor = ?, dias = ?,
              activa = ?, clase = ?, temporada = ?, inicio = ?, fin = ?, piezas = ? WHERE id = ?',
           [$d['standId'], $d['productoId'], $d['subcategoriaId'], $d['titulo'], $d['descripcion'], $d['tipo'], $d['valor'], $d['dias'],
@@ -828,6 +845,8 @@ function rutas_admin(): void
              respondida_en = CASE WHEN ? IS NULL THEN NULL WHEN NOT (? <=> respuesta) THEN UTC_TIMESTAMP(6) ELSE respondida_en END,
              respuesta = ?, visible = ?
            WHERE id = ?', [$respuesta, $respuesta, $respuesta, $visible, $id]);
+        // Si la tienda la vuelve a mostrar, se olvida que la había ocultado (borrar y publicar otra ya no nace oculta)
+        if ($visible) q('DELETE o FROM resenas_ocultas o JOIN resenas r ON r.producto_id = o.producto_id AND r.cliente_id = o.cliente_id WHERE r.id = ?', [$id]);
         anotar($admin, 'editar', 'opiniones', $id, ($respuesta ? 'Respondió' : 'Sin respuesta') . ($visible ? '' : ', oculta'));
         return ['id' => $id];
     });

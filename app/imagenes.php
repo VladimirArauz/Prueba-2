@@ -7,9 +7,12 @@
  * - JPEG: se quitan APP1 (EXIF y XMP), APP3 a APP13, APP15 y comentarios. Se conservan APP0 (JFIF),
  *   APP2 con perfil de color y APP14 (Adobe). La orientación de la foto se vuelve a escribir sola en
  *   un EXIF mínimo para que no salga de lado.
- * - PNG: se quitan eXIf, tEXt, iTXt, zTXt y tIME, y lo que venga después de IEND.
- * - WebP: se quitan EXIF y "XMP " y se apagan sus marcas en VP8X.
- * - GIF: se quitan los comentarios y el bloque XMP.
+ *   Lo que venga después del fin de la imagen (EOI) se tira.
+ * - PNG: solo se conservan los trozos que pintan la imagen (lista `PNG_CONSERVAR`); se tira lo que
+ *   venga después de IEND.
+ * - WebP: solo se conservan los trozos de imagen, animación y perfil de color, y se apagan las marcas
+ *   de EXIF y XMP en VP8X. Lo de después del tamaño declarado se tira.
+ * - GIF: solo se conservan las imágenes, el control de cuadros y el bloque de animación.
  * Si la imagen no se puede recorrer, se rechaza.
  */
 
@@ -116,16 +119,30 @@ function limpiar_jpeg(string $b): string
         }
         if ($conservar) $partes[] = $segmento;
         $i += 2 + $largo;
-        if ($marca === 0xda) { // inicio de los datos comprimidos: el resto se copia tal cual
-            $partes[] = substr($b, $i);
-            break;
+        if ($marca === 0xda) { // datos comprimidos: se copian hasta el siguiente marcador real
+            $j = $i;
+            while ($j + 1 < $n) {
+                if (u8($b, $j) !== 0xff) { $j++; continue; }
+                $sig = u8($b, $j + 1);
+                if ($sig === 0x00 || ($sig >= 0xd0 && $sig <= 0xd7)) { $j += 2; continue; } // relleno o reinicio
+                if ($sig === 0xff) { $j++; continue; }
+                break;
+            }
+            if ($j + 1 >= $n) { // sin fin de imagen (foto recortada): se copia hasta el final, no hay nada después
+                $partes[] = substr($b, $i);
+                break;
+            }
+            $partes[] = substr($b, $i, $j - $i);
+            $i = $j; // lo que sigue (otra pasada o EOI) se revisa como segmento; lo de después de EOI se tira
         }
     }
     return implode('', $partes);
 }
 
 // ================= PNG =================
-const PNG_QUITAR = ['eXIf', 'tEXt', 'iTXt', 'zTXt', 'tIME'];
+// Solo trozos que pintan la imagen; el resto (texto, EXIF, fechas, trozos privados) se tira
+const PNG_CONSERVAR = ['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP',
+    'mDCV', 'cLLI', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT'];
 
 function limpiar_png(string $b): string
 {
@@ -139,7 +156,7 @@ function limpiar_png(string $b): string
         $largo = u32be($b, $i);
         $tipo = substr($b, $i + 4, 4);
         if ($i + 12 + $largo > $n) throw imagen_danada();
-        if (!in_array($tipo, PNG_QUITAR, true)) $partes[] = substr($b, $i, 12 + $largo);
+        if (in_array($tipo, PNG_CONSERVAR, true)) $partes[] = substr($b, $i, 12 + $largo);
         $i += 12 + $largo;
         if ($tipo === 'IEND') { $fin = true; break; }
     }
@@ -153,13 +170,13 @@ function limpiar_webp(string $b): string
     if (substr($b, 0, 4) !== 'RIFF' || substr($b, 8, 4) !== 'WEBP') throw imagen_danada();
     $partes = [];
     $i = 12;
-    $n = strlen($b);
+    $n = min(strlen($b), 8 + u32le($b, 4)); // lo que va después del RIFF declarado se tira
     while ($i + 8 <= $n) {
         $tipo = substr($b, $i, 4);
         $largo = u32le($b, $i + 4);
         $total = 8 + $largo + ($largo % 2);
         if ($i + 8 + $largo > $n) throw imagen_danada();
-        if ($tipo !== 'EXIF' && $tipo !== 'XMP ') {
+        if (in_array($tipo, ['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP'], true)) {
             $trozo = substr($b, $i, min($total, $n - $i));
             if ($tipo === 'VP8X' && $largo >= 1) $trozo[8] = chr(ord($trozo[8]) & ~(0x08 | 0x04)); // apaga las marcas de EXIF y XMP
             $partes[] = $trozo;
@@ -201,8 +218,8 @@ function limpiar_gif(string $b): string
         } elseif ($bloque === 0x21) { // extensión
             $etiqueta = u8($b, $i + 1);
             $j = saltar_subbloques($b, $i + 2);
-            $xmp = $etiqueta === 0xff && substr($b, $i + 3, 8) === 'XMP Data';
-            if ($etiqueta !== 0xfe && !$xmp) $partes[] = substr($b, $i, $j - $i);
+            $animacion = $etiqueta === 0xff && in_array(substr($b, $i + 3, 11), ['NETSCAPE2.0', 'ANIMEXTS1.0'], true);
+            if ($etiqueta === 0xf9 || $animacion) $partes[] = substr($b, $i, $j - $i);
             $i = $j;
         } else {
             throw imagen_danada();

@@ -549,3 +549,25 @@ CREATE TABLE IF NOT EXISTS notificaciones_destinos (
   CONSTRAINT notificaciones_dueno CHECK ((para = 'cliente' AND cliente_id IS NOT NULL AND admin_id IS NULL)
                                          OR (para = 'admin' AND admin_id IS NOT NULL AND cliente_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ================= Auditoría de seguridad con la skill de Cloudflare (2026-12-09) =================
+-- Versión de las credenciales de cada admin: sube al cambiar o restablecer la contraseña, al desactivarlo y al
+-- activar los 2 pasos. Una sesión guardada con otra versión ya no vale (app/auth.php cargar_admin), igual que
+-- clientes.sesion_version. Las sesiones de antes no traen versión y cuentan como 0: nadie se queda fuera al subir.
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS sesion_version INT UNSIGNED NOT NULL DEFAULT 0;
+-- Cada sesión tiene su propio código por correo y propósito (app/codigos.php): quien pide un código para el correo
+-- de otra persona ya no cambia los datos de su registro ni gasta sus intentos. Primero el índice nuevo y después se
+-- quita el viejo (el nuevo empieza con las mismas columnas). Los códigos de antes quedan con sesion '' y vencen solos.
+ALTER TABLE codigos_correo ADD COLUMN IF NOT EXISTS sesion CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '' AFTER correo;
+ALTER TABLE codigos_correo ADD UNIQUE KEY IF NOT EXISTS codigos_correo_sesion_idx (correo, proposito, sesion);
+ALTER TABLE codigos_correo DROP INDEX IF EXISTS codigos_correo_proposito_idx;
+-- Opiniones que una tienda ocultó y que su autor borró: si la vuelve a publicar, nace oculta (app/resenas.php)
+CREATE TABLE IF NOT EXISTS resenas_ocultas (
+  producto_id  INT UNSIGNED NOT NULL,
+  cliente_id   INT UNSIGNED NOT NULL,
+  creado_en    DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (producto_id, cliente_id),
+  KEY resenas_ocultas_cliente_idx (cliente_id),
+  CONSTRAINT resenas_ocultas_producto_fk FOREIGN KEY (producto_id) REFERENCES productos (id) ON DELETE CASCADE,
+  CONSTRAINT resenas_ocultas_cliente_fk FOREIGN KEY (cliente_id) REFERENCES clientes (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

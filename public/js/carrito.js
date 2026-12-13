@@ -194,29 +194,31 @@ function mensajeDe(grupo) {
   const nombre = document.getElementById("order-customer-name").value.trim();
   const notas = document.getElementById("order-customer-notes").value.trim();
   const paquete = grupo.tipo === "paquete";
+  // Lo que escriben las tiendas va en una línea y sin * ni _: no puede fingir otra parte del mensaje
+  const wa = texto => textoPlanoWA(texto, 120);
   const lineas = [
     "🛍️ *Nuevo pedido desde Necutla*",
     SEPARADOR_WA,
     paquete
-      ? `¡Hola! Vi la promoción *${grupo.nombre}* en Necutla y quiero hacer este pedido.`
-      : `¡Hola, *${grupo.nombre}*! Vi su catálogo en Necutla y quiero hacer este pedido.`,
+      ? `¡Hola! Vi la promoción *${wa(grupo.nombre)}* en Necutla y quiero hacer este pedido.`
+      : `¡Hola, *${wa(grupo.nombre)}*! Vi su catálogo en Necutla y quiero hacer este pedido.`,
     "",
-    paquete ? `🏪 *Tiendas:* ${grupo.tiendas.join(", ")}` : `🏪 *Tienda:* ${grupo.nombre}`
+    paquete ? `🏪 *Tiendas:* ${grupo.tiendas.map(wa).join(", ")}` : `🏪 *Tienda:* ${wa(grupo.nombre)}`
   ];
-  if (nombre) lineas.push(`👤 *Cliente:* ${nombre}`);
+  if (nombre) lineas.push(`👤 *Cliente:* ${textoPlanoWA(nombre, 80)}`);
   lineas.push(`📅 *Fecha:* ${fechaMensaje()}`, "");
 
   if (paquete) {
     const item = grupo.items[0];
-    lineas.push(`🎁 *Paquete:* ${grupo.nombre}`, `    ${item.cantidad} × ${money(item.precio)} = *${money(item.subtotal)}*`, "", "📦 *Incluye (por paquete):*");
-    grupo.incluye.forEach(i => lineas.push(`• ${i.cantidad} × ${i.nombre} (${i.tienda})`));
+    lineas.push(`🎁 *Paquete:* ${wa(grupo.nombre)}`, `    ${item.cantidad} × ${money(item.precio)} = *${money(item.subtotal)}*`, "", "📦 *Incluye (por paquete):*");
+    grupo.incluye.forEach(i => lineas.push(`• ${i.cantidad} × ${wa(i.nombre)} (${wa(i.tienda)})`));
   } else {
     const total = grupo.items.reduce((suma, i) => suma + i.cantidad, 0);
     lineas.push(`🛒 *Productos (${piezas(total)})*`);
     grupo.items.forEach((item, n) => {
       const conOferta = item.subtotal < item.subtotal_base;
-      lineas.push(`${n + 1}. *${item.nombre}*`, `    ${item.cantidad} × ${money(item.precio)} = ${conOferta ? money(item.subtotal_base) : `*${money(item.subtotal)}*`}`);
-      if (conOferta) lineas.push(`    🏷️ Oferta${item.oferta ? `: ${item.oferta}` : ""} → *${money(item.subtotal)}*`);
+      lineas.push(`${n + 1}. *${wa(item.nombre)}*`, `    ${item.cantidad} × ${money(item.precio)} = ${conOferta ? money(item.subtotal_base) : `*${money(item.subtotal)}*`}`);
+      if (conOferta) lineas.push(`    🏷️ Oferta${item.oferta ? `: ${wa(item.oferta)}` : ""} → *${money(item.subtotal)}*`);
     });
   }
 

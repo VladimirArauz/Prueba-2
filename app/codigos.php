@@ -4,8 +4,13 @@
  * y eliminar la cuenta.
  * - 6 dígitos al azar, guardados como HMAC con el secreto de app/config.php.
  * - Vencen a los 10 minutos, sirven una vez y aguantan 5 intentos.
- * - Solo valen en el navegador que los pidió: la sesión guarda el id del código (clave `codigo`).
- * - Reenviar: 60 segundos entre envíos y 5 envíos por hora por correo y propósito; además, límite por IP.
+ * - Solo valen en el navegador que los pidió: cada sesión tiene su propio código (columna `sesion`, huella del id
+ *   de la sesión) y la sesión guarda su id (clave `codigo`). Así otra persona que pide un código para el mismo correo
+ *   no cambia los datos del registro ni gasta los intentos de quien sí lo pidió.
+ * - Reenviar: 60 segundos entre envíos y 5 envíos por hora por sesión; 15 por hora por correo y propósito; además,
+ *   límite por IP.
+ * - Además de los 5 intentos de cada código, cada correo y propósito aguanta 15 intentos en 24 horas por conexión y 60
+ *   en total: pedir un código nuevo no reinicia esa cuenta (si no, se podría adivinar sin fin).
  * Plan: plans/planes/2026-10-30-codigo-por-correo-y-sesion-permanente.md
  */
 
@@ -13,6 +18,9 @@ const CODIGO_VIDA = 10 * 60;
 const CODIGO_INTENTOS = 5;
 const CODIGO_ESPERA = 60;
 const CODIGO_ENVIOS_HORA = 5;
+const CODIGO_ENVIOS_CORREO_HORA = 15;
+const CODIGO_INTENTOS_DIA = 15;       // por correo, propósito y conexión
+const CODIGO_INTENTOS_DIA_CORREO = 60; // por correo y propósito, de todas las conexiones
 
 // Liga el paso del código a esta sesión. Un visitante sin sesión todavía no tiene id: se le crea uno.
 function guardar_paso(array $paso): void
@@ -57,9 +65,11 @@ function mandar_codigo(string $proposito, string $correo, string $codigo, string
 function crear_codigo(string $proposito, string $correo, ?int $clienteId, ?array $datos, string $nombre, bool $despues = false): array
 {
     limitar('codigo-envio', 20, UNA_HORA, 'Pediste muchos códigos desde esta conexión. Espera una hora y vuelve a intentar.');
+    if (Sesion::id() === null) Sesion::regenerar();
+    $sesion = hash('sha256', (string) Sesion::id());
     $previo = fila('SELECT id, enviados, TIMESTAMPDIFF(SECOND, enviado_en, UTC_TIMESTAMP(6)) AS hace,
                            creado_en > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR AS reciente, usado_en IS NULL AND expira > UTC_TIMESTAMP(6) AS vivo
-                    FROM codigos_correo WHERE correo = ? AND proposito = ?', [$correo, $proposito]);
+                    FROM codigos_correo WHERE correo = ? AND proposito = ? AND sesion = ?', [$correo, $proposito, $sesion]);
     $json = $datos === null ? null : json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     if ($previo && a_bool($previo['vivo']) && (int) $previo['hace'] < CODIGO_ESPERA) {
@@ -69,6 +79,12 @@ function crear_codigo(string $proposito, string $correo, ?int $clienteId, ?array
     }
     if ($previo && a_bool($previo['reciente']) && (int) $previo['enviados'] >= CODIGO_ENVIOS_HORA) {
         throw new ErrorHttp(429, 'Ya te mandamos 5 códigos en la última hora. Espera un rato y vuelve a intentar.');
+    }
+    // Tope por correo entre todas las sesiones: nadie llena de correos el buzón de otra persona
+    $enviadosCorreo = (int) valor('SELECT COALESCE(SUM(enviados), 0) FROM codigos_correo
+                                   WHERE correo = ? AND proposito = ? AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR', [$correo, $proposito]);
+    if ($enviadosCorreo >= CODIGO_ENVIOS_CORREO_HORA) {
+        throw new ErrorHttp(429, 'Ya mandamos muchos códigos a este correo en la última hora. Espera un rato y vuelve a intentar.');
     }
 
     $codigo = sprintf('%06d', random_int(0, 999999));
@@ -80,9 +96,10 @@ function crear_codigo(string $proposito, string $correo, ?int $clienteId, ?array
         $id = (int) $previo['id'];
     } else {
         // Cada hora la cuenta de envíos empieza de cero; de paso se borran los códigos viejos de todos
-        q('DELETE FROM codigos_correo WHERE (correo = ? AND proposito = ?) OR creado_en < UTC_TIMESTAMP(6) - INTERVAL 1 DAY', [$correo, $proposito]);
-        q('INSERT INTO codigos_correo (proposito, correo, cliente_id, codigo_hash, datos, expira)
-           VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL ? SECOND)', [$proposito, $correo, $clienteId, $hash, $json, CODIGO_VIDA]);
+        q('DELETE FROM codigos_correo WHERE (correo = ? AND proposito = ? AND sesion = ?) OR creado_en < UTC_TIMESTAMP(6) - INTERVAL 1 DAY',
+          [$correo, $proposito, $sesion]);
+        q('INSERT INTO codigos_correo (proposito, correo, sesion, cliente_id, codigo_hash, datos, expira)
+           VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL ? SECOND)', [$proposito, $correo, $sesion, $clienteId, $hash, $json, CODIGO_VIDA]);
         $id = ultimo_id();
     }
     guardar_paso(['id' => $id, 'proposito' => $proposito, 'correo' => $correo]);
@@ -131,9 +148,25 @@ function verificar_codigo(string $proposito, $codigo): array
                           FROM codigos_correo WHERE id = ? AND proposito = ?', [$p['id'], $proposito]) : null;
     // Vencido o sin intentos: la sesión conserva el paso para que "Reenviar código" mande uno nuevo
     if ($p['id'] && (!$f || !a_bool($f['vivo']))) throw new ErrorHttp(410, 'El código venció. Pide otro.');
-    if ($f && (int) $f['intentos'] >= CODIGO_INTENTOS) throw new ErrorHttp(410, 'Ya intentaste 5 veces con este código. Pide otro.');
+    if ($f) {
+        // Topes de 24 horas, que un código nuevo no reinicia: 15 por correo y conexión, y 60 por correo en total.
+        // Así nadie adivina sin fin, y para frenar el código de otra persona hacen falta muchas conexiones.
+        $clave = hash_hmac('sha256', "{$f['correo']}|$proposito", (string) config('secreto'));
+        $claveIp = hash_hmac('sha256', "{$f['correo']}|$proposito|" . clave_ip(), (string) config('secreto'));
+        $porIp = limite_sumar_clave('codigo-correo-ip', $claveIp, 24 * UNA_HORA);
+        $total = limite_sumar_clave('codigo-correo', $clave, 24 * UNA_HORA);
+        if ($porIp > CODIGO_INTENTOS_DIA || $total > CODIGO_INTENTOS_DIA_CORREO) {
+            limite_devolver('codigo-correo-ip', $claveIp);
+            limite_devolver('codigo-correo', $clave);
+            throw new ErrorHttp(429, 'Hubo demasiados intentos con este correo hoy. Espera 24 horas y vuelve a intentar.');
+        }
+        // El intento se aparta antes de comparar, en una sola consulta: varias peticiones a la vez no pasan de 5
+        if (ejecutar('UPDATE codigos_correo SET intentos = intentos + 1
+                      WHERE id = ? AND intentos < ? AND usado_en IS NULL AND expira > UTC_TIMESTAMP(6)', [$f['id'], CODIGO_INTENTOS]) !== 1) {
+            throw new ErrorHttp(410, 'Ya intentaste 5 veces con este código. Pide otro.');
+        }
+    }
     if (!$f || !hash_equals($f['codigo_hash'], hash_codigo($f['correo'], $proposito, $codigo))) {
-        if ($f) q('UPDATE codigos_correo SET intentos = intentos + 1 WHERE id = ?', [$f['id']]);
         throw new ErrorHttp(401, 'El código no es correcto. Revisa el último correo de Necutla.');
     }
     // Un solo uso, aunque lleguen dos peticiones a la vez
@@ -142,6 +175,8 @@ function verificar_codigo(string $proposito, $codigo): array
         throw new ErrorHttp(410, 'Ese código ya se usó. Pide otro.');
     }
     Sesion::quitar('codigo');
+    limite_devolver('codigo-correo', $clave); // acertar no gasta de los topes de 24 horas
+    limite_devolver('codigo-correo-ip', $claveIp);
     $f['datos'] = $f['datos'] === null ? null : json_decode($f['datos'], true);
     return $f;
 }
@@ -163,9 +198,17 @@ function reenviar_codigo(): array
     $datos = $f['datos'] === null ? null : json_decode($f['datos'], true);
     $nombre = $datos['nombre'] ?? (string) valor('SELECT nombre FROM clientes WHERE id = ?', [(int) $f['cliente_id']]);
     $restablecer = $f['proposito'] === 'restablecer';
-    $r = crear_codigo($f['proposito'], $f['correo'], $f['cliente_id'] === null ? null : (int) $f['cliente_id'], $datos, $nombre, $restablecer);
-    // En restablecer solo se muestra el correo si la persona lo escribió (con su usuario no se revela)
+    try {
+        $r = crear_codigo($f['proposito'], $f['correo'], $f['cliente_id'] === null ? null : (int) $f['cliente_id'], $datos, $nombre, $restablecer);
+    } catch (ErrorHttp $e) {
+        // Restablecer responde igual que con una cuenta que no existe: un 429 diría que la cuenta sí existe
+        if (!$restablecer || $e->status !== 429) throw $e;
+        $r = respuesta_codigo('restablecer', $f['correo']);
+    }
+    // En restablecer solo se muestra el correo si la persona lo escribió (con su usuario no se revela), y la espera
+    // es siempre la misma (la que falta del envío anterior también diría que la cuenta existe)
     if ($restablecer) {
+        $r['espera'] = CODIGO_ESPERA;
         Sesion::set('codigo', Sesion::get('codigo') + ['visible' => $p['visible'] ?? false]);
         if (!($p['visible'] ?? false)) $r['correo'] = null;
     }

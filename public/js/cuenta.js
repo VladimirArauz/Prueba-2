@@ -161,10 +161,18 @@ function modoAuth(registro, enfocar = false) {
 
 // Permiso de notificaciones dado en el panel de la primera visita sin sesión (permisos.js): al entrar, la
 // suscripción se hace sola, una vez. Si el navegador no puede, se dice por qué y no se vuelve a intentar.
+// Solo vale 30 minutos: en una compu compartida, quien entre después no queda suscrito por lo que aceptó otro.
+const PENDIENTE_VIGENCIA = 30 * 60 * 1000;
 async function activarAvisosPendientes() {
   let pendiente = null;
   try { pendiente = localStorage.getItem("necutla_avisos_pendiente"); } catch (e) { /* sin almacenamiento */ }
-  if (pendiente !== "cliente") return;
+  if (!pendiente) return;
+  const [para, hora] = pendiente.split(":");
+  const edad = Date.now() - Number(hora);
+  if (para !== "cliente" || !(edad >= 0 && edad < PENDIENTE_VIGENCIA)) {
+    try { localStorage.removeItem("necutla_avisos_pendiente"); } catch (e) { /* sin almacenamiento */ }
+    return;
+  }
   try { localStorage.removeItem("necutla_avisos_pendiente"); } catch (e) { /* sin almacenamiento */ }
   if (!avisosPosibles() || Notification.permission !== "granted" || tieneMarcaAvisos("cliente")) return;
   try {
@@ -195,6 +203,7 @@ function render(sesion) {
     return;
   }
   vista(null);
+  renovarAvisos("cliente");
   activarAvisosPendientes();
   $("dentro-title").textContent = `Hola, ${sesion.nombre}`;
   // /cuenta.html?sub=pedidos (al tocar el aviso de un pedido): abre Mis pedidos una vez
@@ -409,11 +418,8 @@ Object.assign(ACCIONES, {
     }
   },
   salir: async () => {
-    try {
-      // En un navegador compartido, quien entre después no recibe los avisos de esta cuenta
-      if (tieneMarcaAvisos("cliente")) await quitarAvisos("cliente").catch(() => {});
-      await api("/clientes/logout", { method: "POST" });
-    } catch (e) { /* la sesión ya no existe */ }
+    // En un navegador compartido, quien entre después no recibe los avisos de esta cuenta
+    if (!(await salirDe("cliente", "/clientes/logout"))) return;
     render(null);
     showToast("Sesión cerrada.");
   }
@@ -464,7 +470,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   }));
   $("form-password").addEventListener("submit", event => enviarForm(event, {
     ruta: "/clientes/password", metodo: "PUT", campos: ["actual", "nueva", "confirmar"],
-    listo: () => showToast("Contraseña cambiada.")
+    listo: () => {
+      renovarAvisos("cliente");
+      showToast("Contraseña cambiada.");
+    }
   }));
   try {
     render(await api("/clientes/sesion"));

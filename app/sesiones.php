@@ -64,7 +64,9 @@ final class Sesion
     public static function regenerar(array $conservar = []): void
     {
         $datos = array_intersect_key(self::$datos, array_flip($conservar));
-        if (self::$guardada) q('DELETE FROM sesiones WHERE id = ?', [self::id()]);
+        // Si otra petición ya borró esta sesión (cambio de contraseña, 2 pasos, cerrar las demás), no se copian
+        // sus cuentas a una sesión nueva: así una petición en curso no revive una sesión cerrada.
+        if (self::$guardada && ejecutar('DELETE FROM sesiones WHERE id = ?', [self::id()]) !== 1) $datos = [];
         self::$datos = $datos;
         self::$token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         self::$guardada = false;

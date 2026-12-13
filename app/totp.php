@@ -105,7 +105,20 @@ function totp_generar_respaldo(int $cantidad = 8): array
     return $codigos;
 }
 
+// HMAC con la llave que sale del secreto (prefijo "h1:"): con solo un respaldo de la base no se pueden probar
+// los 2^50 códigos posibles. Los de antes eran SHA-256 sin llave y siguen sirviendo hasta usarse (totp_hashes_respaldo).
 function totp_hash_respaldo($codigo): string
 {
-    return hash('sha256', preg_replace('/\s/u', '', mb_strtolower(js_trim((string) $codigo))));
+    return 'h1:' . hash_hmac('sha256', totp_normalizar_respaldo($codigo), totp_llave());
+}
+
+function totp_normalizar_respaldo($codigo): string
+{
+    return preg_replace('/\s/u', '', mb_strtolower(js_trim((string) $codigo)));
+}
+
+// Las dos formas en que pudo guardarse un código: la de hoy y la vieja (SHA-256 sin llave)
+function totp_hashes_respaldo($codigo): array
+{
+    return [totp_hash_respaldo($codigo), hash('sha256', totp_normalizar_respaldo($codigo))];
 }

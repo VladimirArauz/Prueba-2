@@ -51,6 +51,10 @@ function config(string $clave)
         if (!is_file($ruta)) throw new RuntimeException('Falta app/config.php. Copia app/config.ejemplo.php y complétalo.');
         $config = require $ruta;
         if (strlen($config['secreto'] ?? '') < 32) throw new RuntimeException('El secreto de app/config.php debe tener al menos 32 caracteres.');
+        // El de la plantilla es público: con él cualquiera descifra los 2 pasos y los códigos de un respaldo de la base
+        if (str_contains($config['secreto'], 'CAMBIA-ESTO')) {
+            throw new RuntimeException('El secreto de app/config.php sigue siendo el de ejemplo. Genera uno con: php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"');
+        }
         if (!empty($config['produccion']) && !php_al_dia() && PHP_SAPI !== 'cli') {
             error_log('Necutla necesita PHP ' . PHP_MINIMO_PRODUCCION . ' o más nuevo en producción; este servidor tiene ' . PHP_VERSION);
             http_response_code(503);

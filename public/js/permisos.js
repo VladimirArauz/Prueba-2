@@ -55,7 +55,7 @@
       pintarTodasLasCajasDeAvisos();
       return;
     }
-    guardar(PENDIENTE, "cliente");
+    guardar(PENDIENTE, `cliente:${Date.now()}`); // con la hora: solo vale para quien entre en los siguientes 30 min
     navigator.serviceWorker.register("/sw.js").catch(() => {});
     showToast("Listo. Te avisaremos de tus pedidos cuando entres a tu cuenta.", "bell");
   }

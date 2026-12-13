@@ -78,6 +78,13 @@ function datos_sesion_cliente(array $c): array
     ];
 }
 
+// Al cambiar o restablecer la contraseña: nadie que se quedó fuera sigue recibiendo los avisos de sus pedidos.
+// Los navegadores y celulares con sesión válida vuelven a registrar su destino solos (comun.js, app).
+function olvidar_avisos_cliente(int $clienteId): void
+{
+    q("DELETE FROM notificaciones_destinos WHERE para = 'cliente' AND cliente_id = ?", [$clienteId]);
+}
+
 // Cierra la sesión de cliente en los demás navegadores (si ahí también hay un admin, ese sigue dentro).
 // Si alguno tenía una petición en curso y vuelve a guardar su sesión, sesion_version la invalida igual.
 function cerrar_otras_sesiones_cliente(int $clienteId, ?string $exceptoId): void
@@ -94,7 +101,7 @@ function cerrar_otras_sesiones_cliente(int $clienteId, ?string $exceptoId): void
 // con sus tiempos (creada, adminUso). La de cliente no vence (app/sesiones.php).
 function iniciar_sesion_cliente(array $cliente): array
 {
-    Sesion::regenerar(['adminId', 'usuario', 'creada', 'adminUso']);
+    Sesion::regenerar(['adminId', 'adminVersion', 'usuario', 'creada', 'adminUso']);
     Sesion::set('clienteId', $cliente['id']);
     Sesion::set('clienteVersion', (int) ($cliente['sesion_version'] ?? 0));
     return datos_sesion_cliente($cliente);
@@ -104,7 +111,7 @@ function iniciar_sesion_cliente(array $cliente): array
 function cerrar_sesion_cliente(): void
 {
     if (Sesion::get('adminId')) {
-        Sesion::regenerar(['adminId', 'usuario', 'creada', 'adminUso']);
+        Sesion::regenerar(['adminId', 'adminVersion', 'usuario', 'creada', 'adminUso']);
     } else {
         Sesion::destruir();
     }
@@ -209,8 +216,9 @@ function rutas_clientes(): void
         $cliente = str_contains($identificador, '@')
             ? fila("$campos WHERE correo = ?", [$identificador])
             : fila("$campos WHERE usuario = ?", [$identificador]);
-        // El freno por cuenta usa el id: así no se esquiva alternando el usuario y el correo
-        $freno = $cliente ? "id:{$cliente['id']}" : $identificador;
+        // El freno por cuenta usa el id: así no se esquiva alternando el usuario y el correo. Uno que no existe
+        // va con otro prefijo: escribir "id:5" o "password:5" no debe frenar la cuenta 5.
+        $freno = $cliente ? "id:{$cliente['id']}" : 'texto:' . $identificador;
         exigir_no_frenada('cliente', $freno);
         $valido = password_verify($password, $cliente ? $cliente['password_hash'] : hash_falso());
         if (!$cliente || !$valido) {
@@ -263,7 +271,9 @@ function rutas_clientes(): void
     // Con el código correcto, la sesión puede poner una contraseña nueva durante 10 minutos
     post('/api/clientes/restablecer/codigo', function () {
         $f = verificar_codigo('restablecer', campo('codigo'));
-        Sesion::set('restablecer', ['clienteId' => (int) $f['cliente_id'], 'hasta' => ahora_ms() + CODIGO_VIDA * 1000]);
+        // Con la versión de la cuenta: si la contraseña cambia antes de usar el permiso, el permiso ya no vale
+        $version = (int) valor('SELECT sesion_version FROM clientes WHERE id = ?', [(int) $f['cliente_id']]);
+        Sesion::set('restablecer', ['clienteId' => (int) $f['cliente_id'], 'hasta' => ahora_ms() + CODIGO_VIDA * 1000, 'version' => $version]);
         return ['ok' => true];
     });
 
@@ -275,9 +285,19 @@ function rutas_clientes(): void
         }
         $cliente = fila('SELECT ' . CAMPOS_CLIENTE . ' FROM clientes WHERE id = ?', [$r['clienteId']]);
         if (!$cliente || !a_bool($cliente['activo'])) throw new ErrorHttp(403, 'Esta cuenta está desactivada.');
+        if ((int) ($r['version'] ?? -1) !== (int) $cliente['sesion_version']) {
+            Sesion::quitar('restablecer');
+            throw new ErrorHttp(410, 'La contraseña de esta cuenta cambió. Pide otro código para cambiarla.');
+        }
         $contiene = [$cliente['nombre'], $cliente['usuario'], explode('@', $cliente['correo'])[0]];
         $nueva = password_cliente(campo('nueva'), campo('confirmar'), $contiene, 'La contraseña nueva');
-        q('UPDATE clientes SET password_hash = ?, sesion_version = sesion_version + 1 WHERE id = ?', [cifrar_contrasena($nueva), $cliente['id']]);
+        // Solo si la versión sigue igual (otra petición pudo cambiarla mientras tanto)
+        if (ejecutar('UPDATE clientes SET password_hash = ?, sesion_version = sesion_version + 1 WHERE id = ? AND sesion_version = ?',
+            [cifrar_contrasena($nueva), $cliente['id'], (int) $cliente['sesion_version']]) !== 1) {
+            Sesion::quitar('restablecer');
+            throw new ErrorHttp(410, 'La contraseña de esta cuenta cambió. Pide otro código para cambiarla.');
+        }
+        olvidar_avisos_cliente((int) $cliente['id']);
         $cliente['sesion_version'] = (int) valor('SELECT sesion_version FROM clientes WHERE id = ?', [$cliente['id']]);
         Sesion::quitar('restablecer');
         limpiar_fallos('cliente', "id:{$cliente['id']}");
@@ -304,9 +324,10 @@ function rutas_clientes(): void
         $nueva = password_cliente(campo('nueva'), campo('confirmar'), $contiene, 'La contraseña nueva');
         if ($nueva === $actual) throw dato_invalido('La contraseña nueva debe ser distinta a la actual.');
         q('UPDATE clientes SET password_hash = ?, sesion_version = sesion_version + 1 WHERE id = ?', [cifrar_contrasena($nueva), $cliente['id']]);
+        olvidar_avisos_cliente((int) $cliente['id']);
         $version = (int) valor('SELECT sesion_version FROM clientes WHERE id = ?', [$cliente['id']]);
         // Id de sesión nuevo aquí y fuera de los demás navegadores
-        Sesion::regenerar(['adminId', 'usuario', 'clienteId', 'clienteVersion', 'creada', 'adminUso']);
+        Sesion::regenerar(['adminId', 'adminVersion', 'usuario', 'clienteId', 'clienteVersion', 'creada', 'adminUso']);
         Sesion::set('clienteVersion', $version);
         cerrar_otras_sesiones_cliente($cliente['id'], Sesion::id());
         return ['ok' => true];

@@ -19,8 +19,10 @@ const PEDIDOS_POR_PAGINA = 20;
 // Un pedido de estudiante no pasa de esto; más grande huele a pedido inventado
 const MAX_PIEZAS = 30;
 const MAX_PRODUCTOS = 15;
-// Más pedidos que esto en una hora (todas las IP juntas) ya no se guardan; WhatsApp se abre igual
-const MAX_PEDIDOS_POR_HORA = 500;
+// Más pedidos que esto en una hora (todas las cuentas juntas) ya no se guardan; WhatsApp se abre igual. Es solo un
+// tope de emergencia, muy arriba de lo que dejan las cuentas: unas cuantas cuentas no deben frenar a todas las tiendas.
+const MAX_PEDIDOS_POR_HORA = 5000;
+const MAX_PEDIDOS_SIN_CUENTA_HORA = 500; // con las cuentas en pausa, el tope de antes
 const MAX_PEDIDOS_POR_CUENTA = 20;
 // México no tiene horario de verano desde 2022: Ciudad de México es siempre UTC-6
 const DESFASE_MX = '-06:00';
@@ -179,9 +181,14 @@ function descontar_stock(int $pedidoId, array $admin): void
 {
     foreach (piezas_del_pedido($pedidoId) as $n) {
         $hay = $n['color']
-            ? fila('SELECT stock FROM producto_colores WHERE id = ? AND producto_id = ? FOR UPDATE', [$n['color'], $n['producto']])
-            : fila('SELECT stock FROM productos WHERE id = ? FOR UPDATE', [$n['producto']]);
+            ? fila('SELECT c.stock, p.stand_id FROM producto_colores c JOIN productos p ON p.id = c.producto_id
+                    WHERE c.id = ? AND c.producto_id = ? FOR UPDATE', [$n['color'], $n['producto']])
+            : fila('SELECT stock, stand_id FROM productos WHERE id = ? FOR UPDATE', [$n['producto']]);
         if (!$hay) throw new ErrorHttp(409, "{$n['nombre']} ya no existe. Quítalo del pedido antes de marcarlo como pagado.");
+        // El producto pudo cambiarse a otra tienda después del pedido: solo mueve su stock quien puede editar esa tienda
+        if (!puede_editar_stand($hay['stand_id'])) {
+            throw new ErrorHttp(409, "{$n['nombre']} ahora es de otra tienda. Quítalo del pedido o pídele a un dueño que lo marque.");
+        }
         $stock = $hay['stock'];
         if ($stock === null) throw new ErrorHttp(409, "{$n['nombre']} no tiene stock capturado. Captúralo en Productos y vuelve a intentar.");
         if ($stock < $n['piezas']) throw new ErrorHttp(409, "Solo quedan $stock de {$n['nombre']} y el pedido pide {$n['piezas']}.");
@@ -203,6 +210,9 @@ function devolver_stock(int $pedidoId, array $admin): void
         $regresa = -(int) $s['saldo'];
         // Si el color se borró (color_id quedó en NULL), esas piezas ya no tienen a dónde volver
         if ($s['color_id'] === null && a_bool($s['con_colores'])) continue;
+        // Si el producto ya es de una tienda que esta persona no maneja, no toca su stock (lo regresa un dueño)
+        $tienda = valor('SELECT stand_id FROM productos WHERE id = ?', [$s['producto_id']]);
+        if ($tienda !== null && !puede_editar_stand($tienda)) continue;
         if ($s['color_id']) q('UPDATE producto_colores SET stock = GREATEST(0, COALESCE(stock, 0) + ?) WHERE id = ?', [$regresa, $s['color_id']]);
         else q('UPDATE productos SET stock = GREATEST(0, COALESCE(stock, 0) + ?) WHERE id = ?', [$regresa, $s['producto_id']]);
         q("INSERT INTO movimientos_stock (producto_id, color_id, pedido_id, cambio, motivo, admin_id) VALUES (?, ?, ?, ?, 'reversa', ?)",
@@ -353,12 +363,17 @@ function rutas_pedidos(): void
         $previo = valor('SELECT id FROM pedidos WHERE huella = ? AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1', [$huella]);
         if ($previo) return ['id' => (int) $previo, 'repetido' => true];
 
-        if ($cliente && (int) valor('SELECT COUNT(*) FROM pedidos WHERE cliente_id = ? AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR', [$cliente['id']]) >= MAX_PEDIDOS_POR_CUENTA) {
+        // Por cuenta, contado antes de guardar y en una sola consulta (varias peticiones a la vez no pasan del tope)
+        if ($cliente && limite_sumar_clave('pedidos-cuenta', hash_hmac('sha256', "cliente:{$cliente['id']}", (string) config('secreto')), UNA_HORA) > MAX_PEDIDOS_POR_CUENTA) {
             throw new ErrorHttp(429, 'Mandaste muchos pedidos seguidos. Espera un rato y vuelve a intentar.');
         }
 
         $ultimaHora = (int) valor('SELECT COUNT(*) FROM pedidos WHERE creado_en > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR');
         if ($ultimaHora >= MAX_PEDIDOS_POR_HORA) throw new ErrorHttp(429, 'Hay demasiados pedidos en este momento. Tu pedido se manda igual por WhatsApp.');
+        // Con las cuentas en pausa (pedidos sin cuenta) vuelve el tope de antes: no hay tope por cuenta que frene
+        if (!$cliente && (int) valor('SELECT COUNT(*) FROM pedidos WHERE cliente_id IS NULL AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 1 HOUR') >= MAX_PEDIDOS_SIN_CUENTA_HORA) {
+            throw new ErrorHttp(429, 'Hay demasiados pedidos en este momento. Tu pedido se manda igual por WhatsApp.');
+        }
 
         $id = (int) $m[2];
         $nuevo = en_transaccion(function () use ($m, $id, $items, $grupo, $piezas, $huella, $cliente) {

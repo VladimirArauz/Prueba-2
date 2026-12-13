@@ -10,7 +10,7 @@ Cómo se usa:
 - **Archivo** (`plans/memoria/AAAA-MM.md`): los "Cambios hechos" de meses pasados, sin cambiar el texto. Esos archivos
   **no se cargan al inicio**; se leen o se editan solo cuando hace falta. Al empezar un mes nuevo, las entradas del
   mes anterior se pasan a su archivo. Si este archivo pasa de unos 60 000 caracteres, se archiva antes.
-- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes).
+- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12).
 
 ---
 
@@ -67,6 +67,7 @@ Cómo se usa:
 | `2026-11-29-pedir-ahora-e-investigacion-de-pagos.md` | Aplicado (prompts 1 a 6) y subido a IONOS con la app 2.7.0 (2026-11-30), commit `dbb3eee` y push. Falta que el usuario lea la investigación y decida el modelo de pago | 2026-11-29 |
 | `2026-12-04-ficha-menus-y-subir-fotos.md` | Aplicado (prompts 1 a 6), subido a IONOS con la app 2.8.0 (2026-12-07), con commit y push de la web | 2026-12-04 |
 | `2026-12-07-variantes-de-boton.md` | Aplicado: Necutla subido a IONOS con la app 2.9.0 (2026-12-07) y el plan de Tlapi terminado, subido a IONOS y con commit `99e0f1e` en su repositorio (2026-12-08) | 2026-12-07 |
+| `2026-12-09-auditoria-de-seguridad-cloudflare.md` | Aplicado en Necutla (web subida a IONOS con la app 2.10.0, sin probar), commit y push (2026-12-12). Tlapi sigue en su propio plan | 2026-12-09 |
 | `2026-12-08-pedido-que-no-se-guardaba.md` | Aplicado, subido a IONOS con la app 2.9.1 (2026-12-09), con commit y push de la web. El pedido de Navy se capturó a mano (#8) | 2026-12-08 |
 
 ---
@@ -76,6 +77,8 @@ Cómo se usa:
 **Pruebas en el celular del usuario (2026-11-29, pedida por el usuario):** la app de prueba (`com.yancore.necutla.debug`) se instala al empezar cada prueba y se desinstala al terminar; la app normal no se toca. Por USB: `./gradlew -PsitioDebug=http://127.0.0.1:8081 assembleDebug` y `adb reverse tcp:8081 tcp:8081`; al final, `adb uninstall com.yancore.necutla.debug`, `adb reverse --remove tcp:8081` y la letra en 1.0.
 
 **Regla de trabajo vigente (2026-11-22, pedida por el usuario):** todo cambio de Necutla (web, API o Necutools) se aplica también a la app de Android en la misma tarea, y cada modificación genera un APK nuevo con versión subida (`versionName` semver y `versionCode` +1) en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk`, sin borrar los anteriores. Desde el prompt 9 del plan de la app nativa, también se actualizan `public/app/necutla-android.apk` y `public/app/version.json` para que el botón de descarga baje la última. Lo que solo existe en la web no cambia la app. `plans/CLAUDE.md` no se tocó: si la quiere ahí, que lo pida.
+
+**Auditoría con la skill de Cloudflare y app 2.10.0 (2026-12-12, subido):** (a) **La 2.10.0 no se probó** (sin teléfono; el emulador apaga la compu): revisar en el teléfono cerrar sesión con y sin red, desactivar avisos, copiar la clave de los 2 pasos y actualizar desde la 2.9.1. (b) Lo aceptado a propósito está en `plans/auditorias/2026-12-09-auditoria-cloudflare.md`; los informes crudos están en `~/auditorias-seguridad/` (700, nunca a git ni al chat). (c) Respaldo en IONOS: `~/necutla/respaldos/2026-12-09-auditoria/` con `antes.tar` (23 archivos) y `antes.sql` (94.7 MB, lleva datos personales: borrarlo cuando ya no haga falta), permisos 600. (d) Si se restaura `app/` en otra base, deben existir antes `admins.sesion_version`, `codigos_correo.sesion` (con su índice único) y `resenas_ocultas`. (e) Tlapi: su corrida 2 y sus arreglos esperan la aprobación del usuario en su sesión (`perros-e8`). (f) Para compilar la app desde la terminal hace falta `JAVA_HOME=/opt/android-studio/jbr` (el Java 21 de Ubuntu no trae compilador). (g) Si la persona cambia el texto de su opinión, la respuesta de la tienda se quita: es un cambio que ven los estudiantes.
 
 **Pedido que no se guardaba (2026-12-09, subido):** (a) (Resuelto 2026-12-09: el pedido de Navy se capturó en IONOS como #8, ver "Cambios hechos".) (b) `ataques.js` no se corrió: deja datos en la base y el cambio del servidor fue solo quitar el captcha del pedido. (c) Las apps 2.9.0 o anteriores siguen pidiendo el captcha antes de guardar (el servidor lo ignora): el arreglo completo llega al actualizarse a la 2.9.1.
 
@@ -164,8 +167,16 @@ Cómo se usa:
 
 ## Cambios hechos
 
+### 2026-12-12: auditoría de seguridad con la skill de Cloudflare, subida a IONOS con la app 2.10.0 (plan `2026-12-09-auditoria-de-seguridad-cloudflare.md`)
+- Reel DgtRDaWRGrj: `cloudflare/security-audit-skill` (commit `b76cf16`) en `~/.claude/skills/security-audit`; Node 22 instalado por el usuario. Modelos de amenazas en `.security/threat-model.md` (web y app). Informes crudos en `~/auditorias-seguridad/` (scripts `corrida.sh`, `pasadas.sh` e `incremental.sh`).
+- Web: 2 auditorías completas unidas (40 hallazgos, 5 medios y 35 bajos, ninguno crítico ni alto), 2 revisiones del diff y 1 auditoría incremental. Arreglos en `app/` (`auth.php`, `clientes.php`, `codigos.php`, `intentos.php`, `seguridad.php`, `sesiones.php`, `notificaciones.php`, `pedidos.php`, `resenas.php`, `admin.php`, `api.php`, `correo.php`, `imagenes.php`, `groserias.php`, `totp.php`, `arranque.php`), `public/js/` (`comun.js`, `cuenta.js`, `necutools.js`, `carrito.js`, `permisos.js`), `scripts/crear-vapid.php`, `.gitignore` (`app/.cache/`) y `db/mariadb/schema.sql` (sección del 2026-12-09). Resumen en `plans/auditorias/2026-12-09-auditoria-cloudflare.md`.
+- Pruebas: 7 `CFA` nuevas en `ataques.js` (357); 357 de 357 en las corridas finales en local (una vuelta falló por una medición de tiempo con ruido). Recorrido sin ventana a 1280 y 360 (páginas, los 10 paneles de Necutools con el dueño local, Mi cuenta con un cliente temporal, salir sin red). Datos de prueba borrados por `creado_en`: quedan 62 productos y 31 clientes.
+- App 2.10.0 (`versionCode` 16), **sin probar** por decisión del usuario: 2 auditorías completas y sus arreglos (`AvisosPush.kt`, `Formato.kt`, `CuentaP.kt`, `Necutools.kt`, `NtMas.kt`, `AvisosUi.kt`, `Actualizador.kt`, `Red.kt`, `AndroidManifest.xml`). Firma igual (`41:38:B7…7C:16:7D`), 3 000 494 bytes, SHA-256 `991eaf70…01db2c3d`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-2.10.0.apk` y en `public/app/` con `version.json`.
+- IONOS (con permiso del usuario): los 23 archivos eran iguales a `cf7b981`. Respaldo en `~/necutla/respaldos/2026-12-09-auditoria/` (`antes.tar` y `antes.sql`, 600). Cambios de base corridos antes del código, con conteos iguales. Subidos e idénticos. En vivo: rutas en 200, `version.json` 2.10.0 con el mismo SHA-256, rechazos correctos (401, 400, 403, 404) y 16 de 16 páginas sin errores ni scroll horizontal.
+
 ### 2026-12-09: pedido de Navy capturado a mano en IONOS
-- Con permiso del usuario. Pedido #8: Tecnología (stand 2), cliente 7 (Navy), en proceso, $180 y 2 piezas, con `creado_en` 2026-12-09 04:45 UTC (10:45 p.m. del 8 de diciembre). Son 1 cubo de carga de doble entrada (producto 52, color 3 Blanco, $80) y 1 carcasa de uso rudo (producto 51, $100), igual que el mensaje de WhatsApp. Se insertó en una transacción con el mismo formato que guarda `POST /api/pedidos`, sin huella. No se mandó aviso a los vendedores ni se tocó el stock (eso pasa al marcarlo pagado). El script se borró del servidor.
+- Con permiso del usuario. Pedido #8: Tecnología (stand 2), cliente 7 (Navy), en proceso, $180 y 2 piezas, con `creado_en` 2026-12-09 04:45 UTC (10:45 p.m. del 8 de diciembre). Son 1 cubo de carga de doble entrada (producto 52, color 3 Blanco, $80) y 1 carcasa de uso rudo (producto 51, $100), igual que el mensaje de WhatsApp. Se insertó en una transacción con el mismo formato que guarda `POST /api/pedidos`, sin huella. No se tocó el stock (eso pasa al marcarlo pagado). El script se borró del servidor.
+- Después, a pedido del usuario, se mandó el aviso "Pedido nuevo #8" con `avisar_tienda(8)` desde un script de una vez (ya borrado), sin errores. Llegó a los 2 destinos suscritos, los dos de un dueño (app y navegador): ningún encargado de Tecnología tiene los avisos activados.
 
 ### 2026-12-09: el pedido se guarda antes de abrir WhatsApp, sin captcha, y app 2.9.1 (plan `2026-12-08-pedido-que-no-se-guardaba.md`)
 - Problema: el pedido de Navy (8 de diciembre, 10:45 p.m.) salió por WhatsApp pero no llegó a Necutools. La web y la app abrían WhatsApp y luego esperaban a Turnstile en segundo plano; en el celular se quedaba ahí y el error se callaba.
@@ -210,89 +221,6 @@ Cómo se usa:
 - En vivo con `curl`: `/healthz`, `/p/47`, `necutools.html` y `version.json` responden 200; `version.json` dice 2.8.0 y el APK bajado tiene el mismo SHA-256; `/p/47` llega con las miniaturas, la cuenta, la tarjeta de entrega y la barra.
 - Chrome en vivo, sin crear datos y con las cookies decididas: 25 de 25 a 1280, 360 y movimiento reducido (CLS menor a 0.02, sin scroll horizontal ni errores, miniaturas, "1 de N", tarjeta de entrega, la barra sale al bajar y se va al subir, el menú "Tiendas" abre al pasar el mouse y Esc lo cierra). La caja de fotos de Necutools no se probó en vivo (pide sesión).
 - Commit y push de la web; la app, commit solo local (su repositorio no tiene remoto). Credenciales leídas a variables (`sshpass -e`), sin imprimirlas.
-
-### 2026-12-04: cambios de noviembre archivados
-- Al empezar diciembre, los "Cambios hechos" del 6 al 30 de noviembre pasaron sin cambios a `plans/memoria/2026-11.md` (este archivo bajó de 161 000 a unos 51 000 caracteres). Los pendientes no se movieron.
-
-### 2026-12-04: ficha del producto, menú "Tiendas", caja de fotos y app 2.8.0 (plan `2026-12-04-ficha-menus-y-subir-fotos.md`, prompts 1 a 5, solo en local)
-- **Prompt 1:** `public/producto.html`, `public/js/producto.js`, `public/style.css`, `public/iconos.js` (`banknote` e `image-up` de Lucide) y `app/paginas.php`.
-  - Miniaturas a la izquierda de la foto en escritorio (`#producto-miniaturas`, pintadas también desde el servidor para que no haya salto) y "1 de N" (`#producto-cuenta`) entre las flechas. Reemplazan a los puntos. En celular se ocultan las miniaturas y la foto se desliza con el dedo.
-  - Precio a `--letra-titulo` con "Precio final. Pagas al recibir." (`#producto-precio-nota`).
-  - Tarjeta `#producto-entrega` (Metro, pago al recibir, horario). Llega oculta y la muestra el JS solo en productos, porque estática daba un CLS de 0.028 a 1280.
-  - Descripción debajo de las fotos (`#producto-descripcion`, áreas de grid `galeria`/`info`/`desc`), recortada a 2 renglones con "Ver la descripción completa". El botón sale solo si hay más texto.
-  - `.barra-compra` a 62em o menos: precio sin "MXN" (si no, "Pedir ahora" se partía a 360) y copias de los botones de la caja. "Agregar al carrito" va como icono. Aparece con `IntersectionObserver` y `rootMargin` de 100000px abajo: sin eso, un scroll rápido saltaba los botones y la barra no salía.
-  - **Desviaciones:**
-    - Sin letrero de la tienda encima del h1, aunque el diseño lo traía, porque la regla prohíbe etiquetas encima de los títulos. Se queda "Vendido por" abajo.
-    - La foto en celular se desliza con gestos sobre el carrusel de hoy, no con scroll-snap. Así se conserva la animación y el carrusel por color.
-  - Pruebas con fotos temporales en el producto 6: 62 de 62 a 1280, 360 y con movimiento reducido. Se revisaron las miniaturas, la cuenta, la descripción, la barra, un solo amarillo, el CLS menor a 0.02, el texto de al menos 14px y el servicio sin tarjeta.
-- **Prompt 2:** `public/js/comun.js` y `public/style.css`.
-  - `.side-puente`, creado por JS, tapa el hueco de 12px entre la barra y el panel. No va en el cajón.
-  - "Tiendas" abre tras 80 ms quieto encima (`APERTURA_INTENCION`) y al instante con clic.
-  - Arriba y abajo recorren las tiendas, con vuelta. La flecha derecha, la izquierda y Esc ya funcionaban.
-  - Pruebas: 27 de 27. Se revisaron cruzar de paso sin abrir, la diagonal a la última tienda, cruzar el hueco despacio, el teclado, Esc, el clic y el cajón a 360.
-- **Prompt 3:** `public/js/necutools.js`, `public/js/comun.js`, `public/necutools.html`, `public/style.css` y `README.md`.
-  - `crearZonaFoto()` envuelve los 5 campos. La caja tiene los estados vacía, arrastra, lista, subiendo y error, con "Cambiar foto", "Quitar" y "Cancelar".
-  - Al guardar, `guardarConFoto()` y `apiConAvance()` (XMLHttpRequest, con los mismos errores que `api()`) muestran el avance.
-  - El carrusel acepta varias fotos (`multiple`), las sube una tras otra solo hasta las que caben y avisa "No entraron N".
-  - Las casillas `quitar_imagen` quedan ocultas (`.zona-foto-quitar`); las marca "Quitar". Cancelar la subida da un aviso, no un error.
-  - Al editar, la caja muestra la foto guardada (no la del dibujo `.svg`).
-  - **Arreglos durante las pruebas:**
-    - La vista previa con `URL.createObjectURL` la bloqueaba la CSP (`img-src` sin `blob:`). Ahora se lee como `data:` con FileReader, sin tocar la CSP.
-    - La caja no pasaba a "Subiendo" si el navegador no avisaba el avance: `apiConAvance` empieza en 0 %.
-  - Pruebas con el dueño temporal `prueba_fotos` y fotos PNG de 9 KB, 856 KB y 1.4 MB: 72 de 72 a 1280, 360 y con movimiento reducido. Se revisaron:
-    - Errores de más de 1 MB y de un archivo que no es foto.
-    - Arrastrar y soltar, que marca "Cambios sin guardar".
-    - El avance y que el producto se guarde con foto, y la foto actual al editar.
-    - 3 fotos a la vez en el carrusel, y 4 más con solo 2 que entran y su aviso.
-    - "Quitar", que borra la foto guardada, y "Cancelar", con la respuesta detenida.
-    - Las cajas de tienda y promoción, sin scroll horizontal ni errores.
-- **Prompt 4 (pruebas web en local):** además de las de los prompts 1 a 3:
-  - 32 de 32 a 1280, 360 y con movimiento reducido:
-    - La barra lleva el color elegido.
-    - "Pedir ahora" de la barra abre `/carrito.html?ir=producto-6`.
-    - 6 páginas sin scroll horizontal, con un CLS de 0.0004 como máximo y sin errores.
-    - Un encargado de Ropa recibe 403 al subir fotos a un producto de Tecnología.
-  - `ataques.js`: 350 de 351 en la primera corrida (falló la prueba PRT de opiniones de la portada, por datos que dejaron corridas anteriores) y 351 de 351 en la segunda.
-  - Limpieza:
-    - Se borró por `creado_en` lo creado desde las 17:20 UTC: 98 pedidos, 51 productos, 42 clientes, 21 admins, 390 registros de bitácora, 60 códigos y 9 opiniones.
-    - También el dueño y el encargado temporales, `limites`, `intentos_login` y 54 sesiones de cuentas que ya no existen.
-    - Se restauraron el producto 6 (descripción y stock, sin fotos extra) y el stock del color 1 (NULL). Quedan 62 productos.
-- **Prompt 5 (app 2.8.0, `versionCode` 13, sin commit):**
-  - `ui/pantallas/Producto.kt`:
-    - "1 de N" entre las flechas del carrusel.
-    - "Precio final. Pagas al recibir." bajo el precio (no en servicios ni en "Se cotiza").
-    - `TarjetaEntrega` (Metro, pago al recibir, horario), solo en productos.
-    - `Descripcion` recortada a 2 renglones con "Ver la descripción completa" / "Ver menos" (el botón sale solo si sobra texto).
-    - `BarraCompra`: sale cuando el item "accion" pasa por arriba (`LazyListState`), sube en 150 ms y sin animación con "Quitar animaciones". Precio sin "MXN", "Pedir ahora" y carrito de icono; con agotado, "Agotado". Con la letra del sistema a 1.5× o más, el precio va en su propio renglón (al 200 % se cortaba "$1…").
-  - `data/Red.kt`: `post` y `put` aceptan `alAvanzar`; el cuerpo cuenta lo enviado (`ConAvance`) y la llamada se cancela con la corrutina (`Call.esperar()`).
-  - `ui/necutools/NtComun.kt`: `ZonaFoto` y `ZonaFotoEstado` (borde punteado, vista previa, nombre y peso, "Cambiar foto", "Quitar", avance con "Cancelar" y error). Reemplaza a `rememberSelectorFoto` en producto, color, tienda y promoción.
-    - **Diferencia con la web:** no se arrastra (no hay de dónde) y una foto de más de 1 MB no da error: la app la reduce, como ya hacía.
-  - `NtCatalogo.kt`, carrusel: `PickMultipleVisualMedia`, sube una tras otra hasta las que caben ("Subiendo foto 2 de 3") y avisa "No entraron N".
-    - **Arreglo de paso:** al guardar o subir, el editor volvía a "Datos" mientras se recargaba la lista (ya pasaba antes). Ahora conserva el producto abierto.
-  - Iconos `banknote` e `image-up` en `TrazosLucide.kt`.
-  - **Probado en el teléfono del usuario** (debug contra el XAMPP local por `adb reverse`, con el dueño temporal `prueba_fotos`), a 100 % y 200 % de letra:
-    - Ficha: carrusel "1 de 3", nota del precio, tarjeta de entrega, descripción que abre y cierra, la barra aparece al bajar y se va al subir, y su carrito agrega.
-    - Foto principal: elegir (857 KB con vista previa), guardar con la barra de avance, "Foto guardada" al volver y "Quitar" que la deja en NULL.
-    - Carrusel: 4 elegidas con 2 lugares libres; subieron 2 y salió el aviso. Lleno, dice que hay que borrar una. Borrar se queda en "Colores y fotos".
-    - Diálogo de color con la caja.
-    - "Cancelar" no se alcanzó a probar en el teléfono: en local la subida termina en menos de un segundo.
-  - Las etiquetas de la barra de abajo de Necutools se parten al 200 % ("Resum/en"); ya pasaba y no es de este plan.
-  - Al terminar se desinstaló la debug, se quitó el `adb reverse` y la letra volvió a 1.0. Se borraron del teléfono las imágenes de prueba y 3 capturas que quedaron en la galería, y en la base local los 2 admins temporales, las fotos extra del producto 6 (descripción y stock restaurados) y `limites`. Quedan 62 productos.
-  - Firma igual (`41:38:B7…7C:16:7D`), 3 000 466 bytes, SHA-256 `72795a68…4d99761d`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-2.8.0.apk` y en `public/app/` con `version.json`.
-
-### 2026-12-04: plan de la ficha del producto, el menú "Tiendas" y la caja para subir fotos (sin cambios de código)
-- Pedido del usuario: aplicar 3 reels. Los leí con `/embed/captioned/`, solo el texto de cada publicación (no pude ver los videos):
-  - Dgd08yisTCk (jiron.design): la ficha de Mercado Libre "sin tanto texto". Propone las fotos primero, un número principal, la entrega en una tarjeta y el botón siempre a la mano.
-  - DggbbypsGlI (jiron.design): menús de contexto que no se cierran solos.
-  - DgfN5xGzOUG (code.xr): un botón para subir archivos. El usuario pidió aplicarlo a las fotos de Necutools.
-- Antes del plan, el usuario pidió ver los diseños. Página privada: https://claude.ai/artifact/JbgTBvwSmxC7ffqV5ckyZo. Aprobó los 3.
-- Decisiones del usuario:
-  - La caja de fotos lleva borde punteado. Es una excepción de diseño solo para este plan.
-  - En el carrusel se pueden subir varias fotos a la vez.
-  - La mensualidad del reel se cambia por el precio final, porque Necutla no cobra a meses.
-  - Se quitan los brillos y degradados del reel de subir.
-- Archivos: `plans/planes/2026-12-04-ficha-menus-y-subir-fotos.md` y sus prompts (1 a 6) en `plans/prompts/`.
-- Quedó sin usar un lienzo de diseño vacío, "Necutla: diseños de los 3 reels" (https://claude.ai/artifact/CkK3NuC8cS9pJoZVLWNHkK). Solo tiene los tokens copiados. Se puede borrar si el usuario quiere.
 
 ---
 

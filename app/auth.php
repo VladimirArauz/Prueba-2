@@ -14,8 +14,10 @@ function cargar_admin(): ?array
 {
     $id = Sesion::get('adminId');
     if (!$id) return null;
-    $a = fila('SELECT id, usuario, correo, rol, activo, totp_activo FROM admins WHERE id = ?', [$id]);
+    $a = fila('SELECT id, usuario, correo, rol, activo, totp_activo, sesion_version FROM admins WHERE id = ?', [$id]);
     if (!$a || !a_bool($a['activo'])) return null;
+    // La contraseña o los 2 pasos cambiaron después de entrar: la sesión ya no vale (como clienteVersion)
+    if ((int) (Sesion::get('adminVersion') ?? 0) !== (int) $a['sesion_version']) return null;
     $a['activo'] = true;
     $a['totp_activo'] = a_bool($a['totp_activo']);
     $a['tiendas'] = array_map('intval', array_column(filas('SELECT stand_id FROM admin_stands WHERE admin_id = ?', [$a['id']]), 'stand_id'));
@@ -44,11 +46,19 @@ function puede_editar_stand($standId): bool
     return $admin['rol'] === 'dueno' || in_array((int) $standId, $admin['tiendas'], true);
 }
 
-// Cierra las sesiones abiertas de un admin, también los logins a medias (al desactivarlo o cambiar su contraseña)
+// Cierra las sesiones abiertas de un admin, también los logins a medias (al desactivarlo o cambiar su contraseña).
+// Sube sesion_version: una sesión o un login a medias que se guarde después (petición en curso) ya no vale.
+// También borra sus destinos de avisos: los navegadores con sesión válida los vuelven a registrar solos.
+// $exceptoId: la sesión de quien hizo el cambio, que sigue dentro con la versión nueva.
 function cerrar_sesiones_de(int $adminId, ?string $exceptoId = null): void
 {
+    q('UPDATE admins SET sesion_version = sesion_version + 1 WHERE id = ?', [$adminId]);
     q('DELETE FROM sesiones WHERE (admin_id = ? OR pendiente_admin_id = ?) AND (? IS NULL OR id <> ?)',
       [$adminId, $adminId, $exceptoId, $exceptoId]);
+    q("DELETE FROM notificaciones_destinos WHERE para = 'admin' AND admin_id = ?", [$adminId]);
+    if ($exceptoId !== null && $exceptoId === Sesion::id()) {
+        Sesion::set('adminVersion', (int) valor('SELECT sesion_version FROM admins WHERE id = ?', [$adminId]));
+    }
 }
 
 function limitar_login(): void
@@ -62,6 +72,8 @@ function entrar(array $admin): array
     anotar($admin, 'entrar', 'sesiones', null, 'Inició sesión en Necutools');
     Sesion::regenerar(['clienteId', 'clienteVersion']);
     Sesion::set('adminId', $admin['id']);
+    // La versión que se leyó al revisar la contraseña: si cambió mientras tanto, la sesión nace vencida
+    Sesion::set('adminVersion', (int) ($admin['sesion_version'] ?? 0));
     Sesion::set('usuario', $admin['usuario']);
     Sesion::set('creada', ahora_ms());
     Sesion::set('adminUso', ahora_ms());
@@ -84,11 +96,13 @@ function usar_codigo(array $admin, $valor): bool
             [$paso, $admin['id'], $paso]) === 1;
     }
     // Quitar el hash de la lista JSON solo si está (si otra petición lo usó primero, no cambia nada)
-    $hash = totp_hash_respaldo($codigo);
-    return en_transaccion(function () use ($admin, $hash) {
+    $posibles = totp_hashes_respaldo($codigo);
+    return en_transaccion(function () use ($admin, $posibles) {
         $actual = valor('SELECT totp_respaldo FROM admins WHERE id = ? FOR UPDATE', [$admin['id']]);
         $lista = a_lista($actual);
-        if (!in_array($hash, $lista, true)) return false;
+        $hallados = array_values(array_intersect($posibles, $lista));
+        if (!$hallados) return false;
+        $hash = $hallados[0];
         $resto = array_values(array_filter($lista, fn($h) => $h !== $hash));
         q('UPDATE admins SET totp_respaldo = ? WHERE id = ?', [json_encode($resto), $admin['id']]);
         return true;
@@ -101,7 +115,7 @@ const PENDIENTE_MS = 5 * 60 * 1000;
 // mayúsculas cuando solo hay uno (si chocan dos, como "Axel" y "axel", hay que escribirlo exacto)
 function buscar_admin(string $identificador): ?array
 {
-    $campos = 'SELECT id, usuario, password_hash, rol, activo, totp_activo FROM admins';
+    $campos = 'SELECT id, usuario, password_hash, rol, activo, totp_activo, sesion_version FROM admins';
     if (str_contains($identificador, '@')) {
         // Los correos se guardan en minúsculas y la columna compara exacto (utf8mb4_nopad_bin)
         $a = fila("$campos WHERE correo = ?", [mb_strtolower($identificador)]);
@@ -135,8 +149,9 @@ function rutas_auth(): void
             return json_respuesta(['error' => 'Escribe tu usuario o correo y tu contraseña.'], 400);
         }
         $admin = buscar_admin($identificador);
-        // El freno por cuenta usa el id: así no se esquiva alternando el usuario y el correo
-        $freno = $admin ? "id:{$admin['id']}" : $identificador;
+        // El freno por cuenta usa el id: así no se esquiva alternando el usuario y el correo. Uno que no existe
+        // va con otro prefijo: escribir "id:1" no debe frenar la cuenta 1.
+        $freno = $admin ? "id:{$admin['id']}" : 'texto:' . $identificador;
         exigir_no_frenada('admin', $freno);
         $valido = password_verify($password, $admin ? $admin['password_hash'] : hash_falso());
         if (!$admin || !$valido) {
@@ -151,7 +166,8 @@ function rutas_auth(): void
         if (!a_bool($admin['totp_activo'])) return entrar($admin);
         // Con verificación en dos pasos: la sesión queda a medias (sin adminId) hasta mandar el código
         Sesion::regenerar(['clienteId', 'clienteVersion']);
-        Sesion::set('pendiente', ['adminId' => $admin['id'], 'hasta' => ahora_ms() + PENDIENTE_MS]);
+        Sesion::set('pendiente', ['adminId' => $admin['id'], 'hasta' => ahora_ms() + PENDIENTE_MS,
+            'version' => (int) $admin['sesion_version']]);
         return ['autenticado' => false, 'segundoPaso' => true];
     });
 
@@ -163,8 +179,9 @@ function rutas_auth(): void
             throw new ErrorHttp(401, 'Tu inicio de sesión venció. Escribe otra vez tu usuario y contraseña.');
         }
         exigir_no_frenada('totp', $pendiente['adminId']);
-        $admin = fila('SELECT id, usuario, rol, activo, totp_secreto, totp_ultimo FROM admins WHERE id = ? AND totp_activo', [$pendiente['adminId']]);
-        if (!$admin || !a_bool($admin['activo'])) {
+        $admin = fila('SELECT id, usuario, rol, activo, totp_secreto, totp_ultimo, sesion_version FROM admins WHERE id = ? AND totp_activo', [$pendiente['adminId']]);
+        // Si la contraseña cambió después del primer paso, el login a medias ya no vale
+        if (!$admin || !a_bool($admin['activo']) || (int) ($pendiente['version'] ?? -1) !== (int) $admin['sesion_version']) {
             Sesion::quitar('pendiente');
             throw new ErrorHttp(401, 'Escribe otra vez tu usuario y contraseña.');
         }

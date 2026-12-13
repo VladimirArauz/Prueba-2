@@ -394,10 +394,7 @@ async function enviarCodigo(event) {
 }
 
 async function cerrarSesion() {
-  try {
-    if (tieneMarcaAvisos("admin")) await quitarAvisos("admin").catch(() => {});
-    await api("/auth/logout", { method: "POST" });
-  } catch (e) { /* la sesión ya no existe */ }
+  if (!(await salirDe("admin", "/auth/logout"))) return;
   st.sesion = null;
   renderAcceso();
   showToast("Sesión cerrada.");
@@ -453,6 +450,7 @@ async function cargarTodo() {
   }
   renderAcceso();
   render2fa();
+  renovarAvisos("admin");
   pintarEsqueletosDash();
   try {
     const [iconos, tiendas, productos, ofertas, resenas, resumen, pedidos] = await Promise.all([
@@ -1938,6 +1936,7 @@ async function cambiarPassword(event) {
     });
     form.reset();
     reiniciarCampos(form);
+    renovarAvisos("admin");
     showToast("Contraseña cambiada.");
   });
 }
@@ -2063,6 +2062,7 @@ async function activar2fa(event) {
   const form = event.currentTarget;
   await enviar(form, async () => {
     const { respaldo } = await api("/admin/2fa/activar", { method: "POST", body: { codigo: campo(form, "codigo").value } });
+    renovarAvisos("admin"); // activar los 2 pasos cierra las otras sesiones y olvida sus avisos
     form.reset();
     form.hidden = true;
     st.sesion.totp_activo = true;

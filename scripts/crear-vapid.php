@@ -30,7 +30,14 @@ $config['web_push'] = ['publica' => b64u($publica), 'privada' => b64u($privada),
 
 $nuevo = "<?php\n// Configuración de Necutla (secretos: nunca a git; en IONOS con permisos 600)\nreturn " . var_export($config, true) . ";\n";
 $tmp = $ruta . '.nuevo';
-file_put_contents($tmp, $nuevo, LOCK_EX);
+// El archivo nace con permisos 600 ('x' falla si ya existe, también si es un enlace puesto ahí)
+umask(0077);
+@unlink($tmp);
+$f = fopen($tmp, 'x');
+if ($f === false || fwrite($f, $nuevo) !== strlen($nuevo) || !fclose($f)) {
+    fwrite(STDERR, "No se pudo escribir el archivo nuevo; no se cambió app/config.php.\n");
+    exit(1);
+}
 chmod($tmp, 0600);
 // Revisión antes de reemplazar: que se lea igual, sin imprimir nada
 ob_start();

@@ -198,12 +198,29 @@ function enviar_web_push(array $destino, array $carga): int
     return $status;
 }
 
-// Token OAuth de la cuenta de servicio, guardado hasta 5 minutos antes de que caduque (una hora)
+// Token OAuth de la cuenta de servicio, guardado hasta 5 minutos antes de que caduque (una hora).
+// Va en app/.cache (permisos 700, fuera de public/ y de git), no en la carpeta temporal del sistema, que en un
+// hosting compartido pueden leer o llenar otros. Solo se lee un archivo propio con permisos 600; si no se puede
+// guardar, se pide un token nuevo cada vez.
+function archivo_token_fcm(array $c): ?string
+{
+    $dir = RAIZ . '/app/.cache';
+    $viejo = umask(0077);
+    try {
+        if (!is_dir($dir) && !@mkdir($dir, 0700)) return null;
+    } finally {
+        umask($viejo);
+    }
+    if (!is_dir($dir) || !is_writable($dir) || (fileperms($dir) & 0077)) return null;
+    return $dir . '/fcm-' . substr(hash('sha256', $c['correo'] . config('secreto')), 0, 16) . '.json';
+}
+
 function token_fcm(array $c): ?string
 {
-    $archivo = sys_get_temp_dir() . '/necutla-fcm-' . substr(hash('sha256', $c['correo'] . config('secreto')), 0, 16) . '.json';
-    $guardado = is_readable($archivo) ? json_decode((string) file_get_contents($archivo), true) : null;
-    if (is_array($guardado) && ($guardado['vence'] ?? 0) > time() + 300) return $guardado['token'];
+    $archivo = archivo_token_fcm($c);
+    $propio = $archivo && is_file($archivo) && !is_link($archivo) && @fileowner($archivo) === getmyuid() && !(fileperms($archivo) & 0077);
+    $guardado = $propio ? json_decode((string) file_get_contents($archivo), true) : null;
+    if (is_array($guardado) && ($guardado['vence'] ?? 0) > time() + 300 && is_string($guardado['token'] ?? null)) return $guardado['token'];
     $llave = openssl_pkey_get_private($c['llave']);
     if (!$llave) { error_log('Necutla: la llave de la cuenta de servicio de Firebase no es válida'); return null; }
     $ahora = time();
@@ -212,8 +229,19 @@ function token_fcm(array $c): ?string
         http_build_query(['grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer', 'assertion' => $afirmacion]));
     $json = json_decode($texto, true);
     if ($status !== 200 || empty($json['access_token'])) { error_log("Necutla: Firebase no dio token OAuth ($status)"); return null; }
-    file_put_contents($archivo, json_encode(['token' => $json['access_token'], 'vence' => $ahora + (int) ($json['expires_in'] ?? 3600)]), LOCK_EX);
-    @chmod($archivo, 0600);
+    if ($archivo) {
+        // Se escribe a un archivo nuevo con permisos 600 desde el inicio y luego se renombra (nunca queda a medias)
+        $viejo = umask(0077);
+        try {
+            $tmp = $archivo . '.' . bin2hex(random_bytes(4));
+            if (@file_put_contents($tmp, json_encode(['token' => $json['access_token'], 'vence' => $ahora + (int) ($json['expires_in'] ?? 3600)]), LOCK_EX) !== false) {
+                @chmod($tmp, 0600);
+                if (!@rename($tmp, $archivo)) @unlink($tmp);
+            }
+        } finally {
+            umask($viejo);
+        }
+    }
     return $json['access_token'];
 }
 
@@ -391,11 +419,14 @@ function rutas_notificaciones(): void
 
     post('/api/notificaciones/quitar', function () {
         $para = v_opcion(campo('para') ?? 'cliente', ['cliente', 'admin'], 'para quién son los avisos');
-        $dueno = dueno_aviso($para);
         $endpoint = campo(campo('tipo') === 'fcm' ? 'token' : 'endpoint');
         if (!is_string($endpoint) || $endpoint === '' || strlen($endpoint) > 700) throw dato_invalido('Falta el destino de los avisos.');
+        // Sin sesión también se puede (la de Necutools vence a las 8 horas): tener la dirección secreta del destino
+        // prueba que es ese navegador o celular. Con sesión, solo se borra si es de esa cuenta.
         $col = $para === 'admin' ? 'admin_id' : 'cliente_id';
-        q("DELETE FROM notificaciones_destinos WHERE huella = ? AND para = ? AND $col = ?", [hash('sha256', $endpoint), $para, $dueno[$col]]);
+        $id = ($para === 'admin' ? cargar_admin() : cargar_cliente())['id'] ?? null;
+        if ($id === null) q('DELETE FROM notificaciones_destinos WHERE huella = ? AND para = ?', [hash('sha256', $endpoint), $para]);
+        else q("DELETE FROM notificaciones_destinos WHERE huella = ? AND para = ? AND $col = ?", [hash('sha256', $endpoint), $para, $id]);
         return ['ok' => true];
     });
 }

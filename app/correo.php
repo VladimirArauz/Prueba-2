@@ -144,6 +144,8 @@ function correo_codigo(string $proposito, string $codigo, string $nombre): array
         'eliminar' => ['Tu código para eliminar tu cuenta de Necutla', 'Usa este código para confirmar que quieres eliminar tu cuenta de Necutla. Se borran tu nombre, usuario, correo y teléfono, y no se puede deshacer.'],
     ][$proposito];
     [$asunto, $frase] = $para;
+    // En el registro el nombre lo escribió quien pidió el código (puede ser otra persona): no va en el correo
+    if ($proposito === 'registro') $nombre = '';
     $saludo = $nombre !== '' ? 'Hola, ' . rtrim($nombre, '.') . '.' : 'Hola.';
     $aviso = $proposito === 'eliminar'
         ? 'Si no fuiste tú, no compartas este código y cambia tu contraseña en Mi cuenta: alguien entró a tu cuenta. Nunca te lo pediremos por WhatsApp ni por teléfono.'

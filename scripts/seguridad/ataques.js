@@ -1347,10 +1347,11 @@ async function main() {
     const q = await pedir("POST", "/api/notificaciones/quitar", { sesion: comprador, body: { para: "cliente", tipo: "web", endpoint: endpointPrueba } });
     return espera(r.status === 200 && q.status === 200 && r.headers.get("cache-control") === "no-store", `${r.status} ${q.status} ${r.texto.slice(0, 120)}`);
   });
-  await prueba("NOT", "quitar sin sesión → 401 y desde otro origen → 403", async () => {
+  await prueba("NOT", "quitar sin sesión con el destino exacto → 200 (la sesión pudo vencer) y desde otro origen → 403", async () => {
     const a = await pedir("POST", "/api/notificaciones/quitar", { sesion: {}, body: { para: "cliente", tipo: "web", endpoint: endpointPrueba } });
     const b = await pedir("POST", "/api/notificaciones/quitar", { sesion: comprador, origin: "https://evil.example", body: { para: "cliente", tipo: "web", endpoint: endpointPrueba } });
-    return espera(a.status === 401 && b.status === 403, `${a.status} ${b.status}`);
+    const c = await pedir("POST", "/api/notificaciones/quitar", { sesion: {}, body: { para: "cliente", tipo: "web" } });
+    return espera(a.status === 200 && b.status === 403 && c.status === 400, `${a.status} ${b.status} ${c.status}`);
   });
 
   // ---------- Caché de fotos (plan 2026-11-11-carga-progresiva-y-cache-de-fotos) ----------
@@ -1393,6 +1394,108 @@ async function main() {
     const r = await pedir("GET", "/api/stands", { ip });
     return espera(r.status === 200, r.status);
   });
+
+  // ---------- Auditoría con la skill de Cloudflare (plan 2026-12-09-auditoria-de-seguridad-cloudflare) ----------
+  {
+    const passCfa = "Clave-cfa-larga-12345";
+    const nuevoAdmin = async nombre => {
+      const r = await pedir("POST", "/api/admin/usuarios", {
+        body: { usuario: `${nombre}-${SUFIJO}`, password: passCfa, confirmar: passCfa, rol: "encargado", tiendas: [A.id] }, sesion: dueno });
+      if (r.status !== 201) throw new Error(`crear ${nombre}: ${r.status} ${r.texto}`);
+      return { usuario: `${nombre}-${SUFIJO}`, id: r.json.id };
+    };
+
+    await prueba("CFA", "cambiar la contraseña de Necutools saca a las otras sesiones de esa cuenta y no las revive", async () => {
+      const a = await nuevoAdmin("cfa-pass");
+      const s1 = await loginAdmin(a.usuario, passCfa);
+      const s2 = await loginAdmin(a.usuario, passCfa);
+      const nueva = "Otra-clave-cfa-67890";
+      const cambio = await pedir("PUT", "/api/admin/mi-password", { sesion: s1, body: { actual: passCfa, nueva, confirmar: nueva } });
+      const [yo1, yo2] = await Promise.all([pedir("GET", "/api/admin/yo", { sesion: s1 }), pedir("GET", "/api/admin/yo", { sesion: s2 })]);
+      return espera(cambio.status === 200 && yo1.status === 200 && yo2.status === 401, [cambio.status, yo1.status, yo2.status].join(" "));
+    });
+
+    await prueba("CFA", "escribir \"id:<número>\" como usuario no bloquea la cuenta con ese id", async () => {
+      const a = await nuevoAdmin("cfa-freno");
+      for (let i = 0; i < 12; i++) await pedir("POST", "/api/auth/login", { body: { usuario: `id:${a.id}`, password: `mala-${i}` } });
+      const r = await pedir("POST", "/api/auth/login", { body: { usuario: a.usuario, password: passCfa } });
+      return espera(r.status === 200, `${r.status} ${r.texto.slice(0, 120)}`);
+    });
+
+    await prueba("CFA", "el código de entrar es de cada navegador: pedir otro en otro navegador no borra el primero", async () => {
+      const { correo } = await registrarCliente("cfa-codigo");
+      const sA = {}, sB = {};
+      const a = await pedir("POST", "/api/clientes/login", { body: { identificador: correo, password: PASS_CLIENTE }, sesion: sA });
+      const codA = await codigoDe(correo);
+      await new Promise(listo => setTimeout(listo, 1100));
+      const b = await pedir("POST", "/api/clientes/login", { body: { identificador: correo, password: PASS_CLIENTE }, sesion: sB });
+      const malos = [];
+      for (let i = 0; i < 4; i++) malos.push((await pedir("POST", "/api/clientes/login/codigo", { body: { codigo: "000000" }, sesion: sB })).status);
+      const okA = await pedir("POST", "/api/clientes/login/codigo", { body: { codigo: codA }, sesion: sA });
+      return espera(a.status === 200 && b.status === 200 && okA.status === 200 && okA.json.autenticado === true,
+        [a.status, b.status, malos.join(","), okA.status, okA.texto.slice(0, 100)].join(" "));
+    });
+
+    await prueba("CFA", "el permiso de restablecer deja de servir si la contraseña cambió mientras tanto", async () => {
+      const { sesion: dentro, correo } = await registrarCliente("cfa-reset");
+      const sR = {};
+      await new Promise(listo => setTimeout(listo, 300));
+      const pide = await pedir("POST", "/api/clientes/restablecer", { body: { identificador: correo }, sesion: sR });
+      await new Promise(listo => setTimeout(listo, 300));
+      const cod = await pedir("POST", "/api/clientes/restablecer/codigo", { body: { codigo: await codigoDe(correo) }, sesion: sR });
+      const nueva = "Otra-clave-cfa-cliente-1";
+      const cambio = await pedir("PUT", "/api/clientes/password", { sesion: dentro, body: { actual: PASS_CLIENTE, nueva, confirmar: nueva } });
+      const otra = "Otra-clave-cfa-cliente-2";
+      const pw = await pedir("POST", "/api/clientes/restablecer/password", { body: { nueva: otra, confirmar: otra }, sesion: sR });
+      const entra = await pedir("POST", "/api/clientes/login", { body: { identificador: correo, password: nueva } });
+      return espera(pide.status === 200 && cod.status === 200 && cambio.status === 200 && pw.status === 410 && entra.status === 200,
+        [pide.status, cod.status, cambio.status, pw.status, entra.status].join(" "));
+    });
+
+    await prueba("CFA", "una tienda tiene tope de 50 subcategorías", async () => {
+      const creadas = [];
+      let ultimo = null;
+      for (let i = 0; i < 60; i++) {
+        ultimo = await pedir("POST", `/api/admin/tiendas/${A.id}/subcategorias`, { sesion: dueno, body: { nombre: `Sub cfa ${SUFIJO} ${i}` } });
+        if (ultimo.status !== 201) break;
+        creadas.push(ultimo.json.id);
+      }
+      for (const id of creadas) await pedir("DELETE", `/api/admin/subcategorias/${id}`, { sesion: dueno });
+      return espera(ultimo.status === 400 && /hasta 50/.test(ultimo.texto), `${creadas.length} creadas, ${ultimo.status} ${ultimo.texto.slice(0, 100)}`);
+    });
+
+    await prueba("CFA", "la foto pierde lo que va después del fin de la imagen y los trozos privados", async () => {
+      const secreto = Buffer.from(`SECRETO-CFA-${SUFIJO}`);
+      const crc = buf => { let c = ~0; for (const b of buf) { c ^= b; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+      const tipo = Buffer.from("prIv");
+      const largo = Buffer.alloc(4); largo.writeUInt32BE(secreto.length);
+      const suma = Buffer.alloc(4); suma.writeUInt32BE(crc(Buffer.concat([tipo, secreto])));
+      const png = Buffer.concat([PNG_1x1.subarray(0, PNG_1x1.length - 12), largo, tipo, secreto, suma, PNG_1x1.subarray(PNG_1x1.length - 12), secreto]);
+      const jpg = Buffer.concat([jpegConExif(), Buffer.from([0xff, 0xd9]), secreto]); // con su fin de imagen y algo escondido después
+      const malos = [];
+      for (const [mime, buf] of [["image/png", png], ["image/jpeg", jpg]]) {
+        const id = await ctx.producto(A, { imagen: dataUrl(mime, buf) });
+        const url = (await pedir("GET", `/api/productos/${id}`)).json.imagen_url;
+        const r = await pedir("GET", url);
+        if (r.status !== 200 || r.buf.includes(secreto)) malos.push(`${mime} ${r.status}`);
+      }
+      return espera(!malos.length, malos.join(", "));
+    });
+
+    await prueba("CFA", "una opinión que la tienda ocultó sigue oculta si la borran y la publican otra vez", async () => {
+      const prod = await ctx.producto(A);
+      const texto = `Opinión de prueba cfa ${SUFIJO}`;
+      await pedir("PUT", `/api/productos/${prod}/resena`, { sesion: cli2.sesion, body: { calificacion: 4, comentario: texto } });
+      const lista = (await pedir("GET", `/api/admin/resenas?stand=${A.id}`, { sesion: dueno })).json;
+      const suya = (Array.isArray(lista) ? lista : (lista && lista.resenas) || []).find(x => x.comentario === texto);
+      if (!suya) return no("no apareció en Necutools");
+      const oculta = await pedir("PUT", `/api/admin/resenas/${suya.id}`, { sesion: dueno, body: { visible: false } });
+      await pedir("DELETE", `/api/productos/${prod}/resena`, { sesion: cli2.sesion });
+      await pedir("PUT", `/api/productos/${prod}/resena`, { sesion: cli2.sesion, body: { calificacion: 5, comentario: texto } });
+      const publica = await pedir("GET", `/api/productos/${prod}/resenas`);
+      return espera(oculta.status === 200 && !publica.texto.includes(texto), `${oculta.status} ${publica.texto.slice(0, 160)}`);
+    });
+  }
 
   // ---------- Errores sin detalles ----------
   await prueba("—", "404 de la API sin detalles internos", async () => {

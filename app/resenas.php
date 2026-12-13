@@ -98,9 +98,15 @@ function rutas_resenas(): void
         $comentario = comentario_valido(campo('comentario'));
         exigir_captcha('opinion');
         $previa = valor('SELECT id FROM resenas WHERE producto_id = ? AND cliente_id = ?', [$productoId, $cliente['id']]);
-        q('INSERT INTO resenas (producto_id, cliente_id, calificacion, comentario) VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE calificacion = VALUES(calificacion), comentario = VALUES(comentario), actualizado_en = UTC_TIMESTAMP(6)',
-          [$productoId, $cliente['id'], $calificacion, $comentario]);
+        // Si cambia el texto, la respuesta de la tienda se quita (contestaba otra cosa); va antes de cambiar comentario
+        // Si la tienda ocultó la opinión anterior de esta persona y la borró, la nueva también nace oculta
+        $oculta = (bool) valor('SELECT 1 FROM resenas_ocultas WHERE producto_id = ? AND cliente_id = ?', [$productoId, $cliente['id']]);
+        q('INSERT INTO resenas (producto_id, cliente_id, calificacion, comentario, visible) VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             respuesta = IF(comentario <=> VALUES(comentario), respuesta, NULL),
+             respondida_en = IF(comentario <=> VALUES(comentario), respondida_en, NULL),
+             calificacion = VALUES(calificacion), comentario = VALUES(comentario), actualizado_en = UTC_TIMESTAMP(6)',
+          [$productoId, $cliente['id'], $calificacion, $comentario, !$oculta]);
         $nueva = $previa === null;
         $idResena = $nueva ? ultimo_id() : (int) $previa;
         return json_respuesta(['id' => $idResena, 'nueva' => $nueva], $nueva ? 201 : 200);
@@ -109,6 +115,9 @@ function rutas_resenas(): void
     delete('/api/productos/:id/resena', function ($id) {
         $cliente = requiere_cliente();
         $productoId = exigir_producto_publico($id);
+        // Borrar y volver a publicar no deshace lo que ocultó la tienda: se recuerda que estaba oculta
+        q('INSERT IGNORE INTO resenas_ocultas (producto_id, cliente_id)
+           SELECT producto_id, cliente_id FROM resenas WHERE producto_id = ? AND cliente_id = ? AND NOT visible', [$productoId, $cliente['id']]);
         q('DELETE FROM resenas WHERE producto_id = ? AND cliente_id = ?', [$productoId, $cliente['id']]);
         return vacia(204);
     });

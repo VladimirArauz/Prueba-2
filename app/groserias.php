@@ -62,9 +62,30 @@ function regex_groserias(): array
     return $regex;
 }
 
+// Letras de otros alfabetos que se ven iguales a las latinas ("рuta" con р cirílica)
+const GROSERIAS_PARECIDAS = [
+    'а' => 'a', 'е' => 'e', 'о' => 'o', 'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'і' => 'i', 'ј' => 'j',
+    'ѕ' => 's', 'к' => 'k', 'м' => 'm', 'т' => 't', 'в' => 'b', 'ԁ' => 'd', 'ɡ' => 'g', 'ｈ' => 'h',
+    'ı' => 'i', 'ƒ' => 'f', 'ł' => 'l', 'ø' => 'o', 'đ' => 'd', 'ħ' => 'h', 'ŧ' => 't', 'ß' => 'ss', 'æ' => 'ae', 'œ' => 'oe',
+    'α' => 'a', 'ε' => 'e', 'ο' => 'o', 'ι' => 'i', 'κ' => 'k', 'ν' => 'v', 'ρ' => 'p', 'τ' => 't', 'υ' => 'u',
+];
+
 function normalizar_groserias(string $texto): string
 {
-    $texto = strtr(mb_strtolower($texto, 'UTF-8'), [
+    // Acentos combinados ("u" + U+0301), letras de ancho completo y caracteres invisibles (U+200B) no
+    // separan ni cambian la palabra. La ñ se cuida: sin ella "año" sería otra palabra.
+    $texto = mb_strtolower($texto, 'UTF-8');
+    if (class_exists('Normalizer')) {
+        $texto = Normalizer::normalize($texto, Normalizer::FORM_C) ?: $texto;
+        $texto = str_replace('ñ', "\u{E000}", $texto);
+        $texto = Normalizer::normalize($texto, Normalizer::FORM_KD) ?: $texto;
+        $texto = mb_strtolower(preg_replace('/[\p{Mn}\p{Cf}]+/u', '', $texto) ?? $texto, 'UTF-8');
+        $texto = str_replace("\u{E000}", 'ñ', $texto);
+    } else {
+        $texto = preg_replace('/\p{Cf}+/u', '', $texto) ?? $texto;
+    }
+    $texto = strtr($texto, GROSERIAS_PARECIDAS);
+    $texto = strtr($texto, [
         'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a', 'ã' => 'a', 'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
         'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i', 'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o', 'õ' => 'o',
         'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u', 'ç' => 'c',

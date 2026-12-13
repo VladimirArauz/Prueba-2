@@ -21,7 +21,9 @@ async function api(path, { method = "GET", body, keepalive = false } = {}) {
   try {
     response = await fetch(`/api${path}`, options);
   } catch (e) {
-    throw new Error("No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.");
+    const sinRed = new Error("No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.");
+    sinRed.status = 0;
+    throw sinRed;
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
@@ -375,9 +377,9 @@ function mensajeServicio(servicio, tienda) {
   const lineas = [
     "🛠️ *Solicitud de servicio desde Necutla*",
     SEPARADOR_WA,
-    `¡Hola, *${tienda}*! Vi su servicio en Necutla y me interesa.`,
+    `¡Hola, *${textoPlanoWA(tienda, 120)}*! Vi su servicio en Necutla y me interesa.`,
     "",
-    `🔧 *Servicio:* ${servicio.nombre}`,
+    `🔧 *Servicio:* ${textoPlanoWA(servicio.nombre, 120)}`,
     `💵 *Precio:* ${cotizar ? "A cotizar" : textoPrecio(servicio)}`
   ];
   if (cotizar) lineas.push("    Me gustaría saber cuánto costaría.");
@@ -1132,6 +1134,39 @@ async function activarAvisos(para) {
   const datos = sub.toJSON();
   await api("/notificaciones/suscribir", { method: "POST", body: { para, tipo: "web", endpoint: datos.endpoint, p256dh: datos.keys.p256dh, auth: datos.keys.auth } });
   marcaAvisos(para, true);
+}
+
+// Al cambiar la contraseña el servidor olvida los avisos de la cuenta (por si alguien más los activó con una
+// sesión robada). Si este navegador los tenía y ya dio permiso, se vuelven a ligar sin preguntar nada.
+// Se llama con sesión: al abrir Mi cuenta o Necutools y justo después de cambiar la contraseña.
+async function renovarAvisos(para) {
+  if (!avisosPosibles() || Notification.permission !== "granted" || !tieneMarcaAvisos(para)) return;
+  try {
+    const sub = await suscripcionActual();
+    if (!sub) return;
+    const datos = sub.toJSON();
+    await api("/notificaciones/suscribir", { method: "POST", body: { para, tipo: "web", endpoint: datos.endpoint, p256dh: datos.keys.p256dh, auth: datos.keys.auth } });
+  } catch (e) { /* sin red o sin sesión: se intenta la próxima vez que abra la página */ }
+}
+
+const SALIR_SIN_RED = "No se pudo cerrar la sesión. Revisa tu internet e inténtalo de nuevo.";
+// Al cerrar sesión: primero se quitan los avisos y luego la sesión. Un 401 es que ya no había sesión (sigue);
+// sin red o con error del servidor se avisa y no se dice que salió (la cookie seguiría en el navegador).
+async function salirDe(para, ruta) {
+  // Solo frenan la falta de red y los errores del servidor; un error del navegador al soltar la suscripción no
+  const sigue = e => !(e.status === 0 || e.status >= 500 || e.status === 429);
+  try {
+    if (tieneMarcaAvisos(para)) await quitarAvisos(para);
+  } catch (e) {
+    if (!sigue(e)) { avisarError(SALIR_SIN_RED); return false; }
+    marcaAvisos(para, false);
+  }
+  try {
+    await api(ruta, { method: "POST" });
+  } catch (e) {
+    if (!sigue(e)) { avisarError(SALIR_SIN_RED); return false; }
+  }
+  return true;
 }
 
 async function quitarAvisos(para) {

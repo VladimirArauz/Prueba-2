@@ -39,18 +39,39 @@ function host_de_origin(string $origin): ?string
 }
 
 // ================= Límite de peticiones =================
+// Con IPv6, cada conexión de casa o del celular recibe un /64 entero: se cuenta por esos primeros 64 bits,
+// si no, cambiar la dirección dentro del mismo /64 daría límites nuevos sin fin.
 function clave_ip(): string
 {
-    return hash_hmac('sha256', ip_cliente(), config('secreto'));
+    $ip = ip_cliente();
+    $bin = str_contains($ip, ':') ? @inet_pton($ip) : false;
+    if ($bin !== false && strlen($bin) === 16) {
+        // Una IPv4 que llega como IPv6 (::ffff:1.2.3.4) se cuenta por su IPv4, no por el /64 (que sería de todas)
+        $ip = substr($bin, 0, 12) === str_repeat("\0", 10) . "\xff\xff" ? inet_ntop(substr($bin, 12)) : bin2hex(substr($bin, 0, 8)) . '::/64';
+    }
+    return hash_hmac('sha256', $ip, config('secreto'));
 }
 
 function limite_sumar(string $regla, int $ventana): int
 {
+    return limite_sumar_clave($regla, clave_ip(), $ventana);
+}
+
+// Suma 1 a la cuenta de (regla, clave) y devuelve el total de la ventana. La suma va antes de leer, en una sola
+// consulta: dos peticiones a la vez no leen el mismo número.
+function limite_sumar_clave(string $regla, string $clave, int $ventana): int
+{
     q("INSERT INTO limites (regla, clave, cuenta, reinicia) VALUES (?, ?, 1, UTC_TIMESTAMP() + INTERVAL ? SECOND)
        ON DUPLICATE KEY UPDATE cuenta = IF(reinicia <= UTC_TIMESTAMP(), 1, cuenta + 1),
          reinicia = IF(reinicia <= UTC_TIMESTAMP(), VALUES(reinicia), reinicia)",
-      [$regla, clave_ip(), $ventana]);
-    return (int) valor('SELECT cuenta FROM limites WHERE regla = ? AND clave = ?', [$regla, clave_ip()]);
+      [$regla, $clave, $ventana]);
+    return (int) valor('SELECT cuenta FROM limites WHERE regla = ? AND clave = ?', [$regla, $clave]);
+}
+
+// Devuelve un intento apartado (la petición terminó sin contar como fallo)
+function limite_devolver(string $regla, string $clave): void
+{
+    q('UPDATE limites SET cuenta = GREATEST(cuenta - 1, 0) WHERE regla = ? AND clave = ? AND reinicia > UTC_TIMESTAMP()', [$regla, $clave]);
 }
 
 function limite_cuenta(string $regla): int
@@ -64,12 +85,17 @@ function limitar(string $regla, int $max, int $ventana, string $mensaje): void
     if (limite_sumar($regla, $ventana) > $max) throw new ErrorHttp(429, $mensaje);
 }
 
-// Solo cuentan las peticiones que $cuenta(status) acepte (ej. los logins fallidos): se suman al terminar
+// Solo cuentan las peticiones que $cuenta(status) acepte (ej. los logins fallidos). El intento se aparta antes
+// de hacer el trabajo (así las peticiones en paralelo no pasan todas) y se devuelve al terminar si no contó.
 function limitar_si(string $regla, int $max, int $ventana, string $mensaje, callable $cuenta): void
 {
-    if (limite_cuenta($regla) >= $max) throw new ErrorHttp(429, $mensaje);
-    Peticion::$alTerminar[] = function (int $status) use ($regla, $ventana, $cuenta) {
-        if ($cuenta($status)) limite_sumar($regla, $ventana);
+    $clave = clave_ip();
+    if (limite_sumar_clave($regla, $clave, $ventana) > $max) {
+        limite_devolver($regla, $clave); // el rechazo no gasta otro intento
+        throw new ErrorHttp(429, $mensaje);
+    }
+    Peticion::$alTerminar[] = function (int $status) use ($regla, $clave, $cuenta) {
+        if (!$cuenta($status)) limite_devolver($regla, $clave);
     };
 }
 

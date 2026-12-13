@@ -474,7 +474,9 @@ function rutas_api(): void
     get('/api/promociones/:id/imagen', function ($id) {
         $id = id_valido($id);
         if (!$id) return vacia(404);
-        $f = fila('SELECT imagen_v AS version, imagen_tipo AS tipo, activa AS publica FROM promociones WHERE id = ?', [$id]);
+        // Pública solo mientras está vigente (una que no ha empezado no se adelanta); el dueño la ve siempre
+        $hoy = hoy()['fecha'];
+        $f = fila('SELECT imagen_v AS version, imagen_tipo AS tipo, (activa AND inicio <= ? AND fin >= ?) AS publica FROM promociones WHERE id = ?', [$hoy, $hoy, $id]);
         return servir_imagen($f, fn() => Actual::$admin['rol'] === 'dueno', fn() => valor('SELECT imagen FROM promociones WHERE id = ?', [$id]));
     });
 
