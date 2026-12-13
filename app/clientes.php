@@ -376,15 +376,15 @@ function rutas_clientes(): void
 
     // ================= Mis pedidos (plan 2026-11-22-app-nativa-mis-pedidos-y-descarga) =================
     // Solo los pedidos de esta cuenta, del más nuevo al más viejo, de 50 en 50 (?antes=<id> del último que se vio).
-    // Sin la nota del vendedor, la huella ni el stock: eso es de Necutools. Desde el plan 2026-12-12 lleva el slug y los
-    // números de WhatsApp de la tienda (los mismos que ve con sesión en su página) y, por línea, el tipo, el id y el
-    // color para "Pedir de nuevo".
+    // Sin la huella ni el stock: eso es de Necutools. Desde el plan 2026-12-12 lleva el slug y los números de WhatsApp
+    // de la tienda (los mismos que ve con sesión en su página) y, por línea, el tipo, el id y el color para "Pedir de
+    // nuevo". La nota de la tienda es para el cliente (plan 2026-12-13-nota-del-pedido-para-el-cliente).
     get('/api/clientes/pedidos', function () {
         $cliente = requiere_cliente('Inicia sesión para ver tus pedidos.');
         $antes = consulta('antes');
         if ($antes !== null && (!is_string($antes) || !preg_match('/^[1-9][0-9]{0,9}$/', $antes))) throw dato_invalido('La página de pedidos no es válida.');
         $params = [$cliente['id']];
-        $sql = 'SELECT pe.id, s.nombre AS tienda, s.slug, s.whatsapp, pr.titulo AS paquete, pe.items, pe.total, pe.piezas, pe.estado, pe.creado_en' . UNIR_PEDIDO . ' WHERE pe.cliente_id = ?';
+        $sql = 'SELECT pe.id, s.nombre AS tienda, s.slug, s.whatsapp, pr.titulo AS paquete, pe.items, pe.total, pe.piezas, pe.estado, pe.nota, pe.creado_en' . UNIR_PEDIDO . ' WHERE pe.cliente_id = ?';
         if ($antes !== null) {
             $sql .= ' AND pe.id < ?';
             $params[] = (int) $antes;
@@ -405,7 +405,7 @@ function rutas_clientes(): void
                 return [
                     'id' => $f['id'], 'tienda' => $f['tienda'], 'paquete' => $f['paquete'], 'estado' => $f['estado'],
                     'total' => (float) $f['total'], 'piezas' => $f['piezas'], 'creado_en' => fecha_iso($f['creado_en']), 'items' => $items,
-                    'slug' => $f['slug'], 'whatsapp' => $f['slug'] !== null ? numeros_de($f) : [],
+                    'nota' => $f['nota'], 'slug' => $f['slug'], 'whatsapp' => $f['slug'] !== null ? numeros_de($f) : [],
                 ];
             }, $filas),
             'hay_mas' => $hayMas,

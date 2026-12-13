@@ -894,7 +894,7 @@ async function notaPedido(id) {
   if (!pedido) return;
   const nota = await pedirTexto({
     titulo: `Nota del pedido ${id}`,
-    mensaje: "Solo la ven los vendedores en Necutools. Déjala vacía para quitarla.",
+    mensaje: "El cliente la ve en Mis pedidos y le llega un aviso si los activó. Déjala vacía para quitarla.",
     etiqueta: "Nota",
     valor: pedido.nota || "",
     max: 200,

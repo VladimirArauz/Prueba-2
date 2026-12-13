@@ -328,6 +328,7 @@ function tarjetaPedido(p) {
       <span class="status-badge is-${estado}">${ESTADO_PEDIDO[estado]}</span>
     </div>
     <p class="mis-pedidos-meta">${escapeHTML(donde)} · ${escapeHTML(fechaPedido(p.creado_en))}</p>
+    ${p.nota ? `<p class="mis-pedidos-nota">Nota de la tienda: ${escapeHTML(p.nota)}</p>` : ""}
     <ul class="pedido-items">${lineas}</ul>
     <p class="mis-pedidos-total">Total <strong class="precio-num">${money(p.total)}</strong></p>
   </li>`;

@@ -1279,16 +1279,17 @@ async function main() {
     const r = await pedir("GET", "/api/clientes/pedidos", { sesion: {} });
     return espera(r.status === 401, r.status);
   });
-  await prueba("MPD", "cada cliente ve solo sus pedidos, sin nota ni huella, y sin caché", async () => {
+  await prueba("MPD", "cada cliente ve solo sus pedidos con su nota, sin la nota ajena ni la huella, y sin caché", async () => {
     const yo = (await registrarCliente("mispedidos")).sesion;
     const otro = (await registrarCliente("ajeno")).sesion;
     const mio = await pedir("POST", "/api/pedidos", { sesion: yo, body: pedidoDe(A, prodA, 13) });
     const suyo = await pedir("POST", "/api/pedidos", { sesion: otro, body: pedidoDe(A, prodA, 14) });
-    await pedir("PUT", `/api/admin/pedidos/${mio.json.id}`, { body: { nota: "Nota interna del vendedor" }, sesion: dueno });
+    await pedir("PUT", `/api/admin/pedidos/${mio.json.id}`, { body: { nota: "Nota para ti de la tienda" }, sesion: dueno });
+    await pedir("PUT", `/api/admin/pedidos/${suyo.json.id}`, { body: { nota: "Nota del pedido ajeno" }, sesion: dueno });
     const r = await pedir("GET", "/api/clientes/pedidos", { sesion: yo });
     const ids = (r.json.pedidos || []).map(p => p.id);
     return espera(r.status === 200 && ids.length === 1 && ids[0] === mio.json.id && !ids.includes(suyo.json.id)
-      && !r.texto.includes("Nota interna") && !r.texto.includes("huella") && r.headers.get("cache-control") === "no-store"
+      && r.json.pedidos[0].nota === "Nota para ti de la tienda" && !r.texto.includes("Nota del pedido ajeno") && !r.texto.includes("huella") && r.headers.get("cache-control") === "no-store"
       && r.json.pedidos[0].estado === "en_proceso" && r.json.pedidos[0].items[0].cantidad === 13, `${r.status} ${r.texto.slice(0, 200)}`);
   });
   for (const malo of ["0", "-1", "abc", "1 OR 1=1", "99999999999"]) {

@@ -1697,6 +1697,17 @@ textarea {
   font-size: var(--letra-chica);
 }
 
+/* La nota que deja la tienda en el pedido (plan 2026-12-13-nota-del-pedido-para-el-cliente) */
+.mis-pedidos-nota {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--tinta);
+  background: var(--gis);
+  max-width: none;
+  color: var(--tinta);
+  overflow-wrap: anywhere;
+}
+
 .mis-pedidos-total {
   max-width: none;
   margin: 0;
