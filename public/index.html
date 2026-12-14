@@ -32,7 +32,7 @@
       <div class="buscador-zona">
         <form class="buscador" id="search-form" action="/" method="get" role="search" novalidate>
           <label class="visually-hidden" for="search-input">Buscar productos y servicios</label>
-          <input type="search" id="search-input" name="q" minlength="2" maxlength="60" placeholder="Busca playeras, cables, dulces, volantes…" autocomplete="off" aria-describedby="search-estado">
+          <input type="search" id="search-input" name="q" minlength="2" maxlength="60" placeholder="Busca playeras, cables…" autocomplete="off" aria-describedby="search-estado">
           <button type="submit"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span class="barra-texto">Buscar</span></button>
         </form>
         <div class="search-recientes" id="search-recientes" hidden></div>
@@ -132,7 +132,7 @@
           <article class="banner-slide is-actual" aria-roledescription="diapositiva">
             <div class="banner-texto">
               <h1>Todo lo de las tiendas de estudiantes</h1>
-              <p>Ropa, tecnología, dulces, papelería, servicios y más. Arma tu pedido y cada tienda te lo confirma por WhatsApp.</p>
+              <p>Ropa, tecnología, dulces, papelería, servicios y más. Cada tienda te confirma tu pedido por WhatsApp y le pagas directo, en efectivo o por transferencia.</p>
               <a class="btn" href="#directorio" id="hero-explorar">Explorar las tiendas</a>
             </div>
             <div class="banner-foto">
@@ -167,18 +167,11 @@
       </nav>
     </div>
 
-    <ul class="beneficios" aria-label="Cómo compras en Necutla">
-      <li class="beneficio"><svg class="icon" aria-hidden="true"><use href="#i-message-circle"></use></svg><div><strong>Pide por WhatsApp</strong><span>Cada tienda te confirma tu pedido</span></div></li>
-      <li class="beneficio"><svg class="icon" aria-hidden="true"><use href="#i-map-pin"></use></svg><div><strong>Entrega en el Metro</strong><span>Líneas azul y naranja; acuerdas estación y hora</span></div></li>
-      <li class="beneficio"><svg class="icon" aria-hidden="true"><use href="#i-receipt"></use></svg><div><strong>Pagas directo al vendedor</strong><span>En efectivo o por transferencia</span></div></li>
-      <li class="beneficio"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg><div><strong>Lun a vie</strong><span>De 9:00 a 22:00</span></div></li>
-    </ul>
-
     <section class="seccion" id="directorio" aria-labelledby="tiendas-title">
       <div class="section-header-row" id="tiendas-head">
         <div>
           <h2 class="section-title" id="tiendas-title">Compra por tienda</h2>
-          <p class="section-desc">Entra a una tienda para ver su catálogo, sus servicios y sus ofertas.</p>
+          <p class="section-desc">Entra a una tienda para ver su catálogo, sus servicios y sus ofertas</p>
         </div>
       </div>
       <div class="tiendas-fila" id="stores-grid"></div>
@@ -205,7 +198,7 @@
       <div class="section-header-row">
         <div>
           <h2 class="section-title" id="mas-pedidos-title">Lo más pedido esta semana</h2>
-          <p class="section-desc" id="mas-pedidos-desc">Lo que más han pedido otros estudiantes en los últimos 7 días.</p>
+          <p class="section-desc" id="mas-pedidos-desc">Lo que más han pedido otros estudiantes en los últimos 7 días</p>
         </div>
       </div>
       <div class="grid grid-productos" id="mas-pedidos-grid"></div>
@@ -215,7 +208,7 @@
       <div class="section-header-row">
         <div>
           <h2 class="section-title" id="prueba-social-title">Lo que dicen otros estudiantes</h2>
-          <p class="section-desc">Opiniones reales de estudiantes con cuenta en Necutla sobre lo que venden las tiendas.</p>
+          <p class="section-desc">Opiniones reales de estudiantes con cuenta en Necutla sobre lo que venden las tiendas</p>
         </div>
       </div>
       <dl class="cifras" id="cifras-portada"></dl>
@@ -226,22 +219,22 @@
       <div class="section-header-row">
         <div>
           <h2 class="section-title" id="conocenos-title">Conócenos</h2>
-          <p class="section-desc">Qué es Necutla, cómo pedir y lo que más nos preguntan.</p>
+          <p class="section-desc">Qué es Necutla, cómo pedir y lo que más nos preguntan</p>
         </div>
       </div>
       <div class="conocenos-caja">
         <div class="conocenos-menu" role="group" aria-label="Temas">
-          <button type="button" class="btn ghost" data-action="conocenos" data-panel="que-es" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-store"></use></svg>Qué es Necutla</button>
-          <button type="button" class="btn ghost" data-action="conocenos" data-panel="como-funciona" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-clipboard-list"></use></svg>Cómo funciona</button>
-          <button type="button" class="btn ghost" data-action="conocenos" data-panel="app-android" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-smartphone"></use></svg>Necutla en tu celular</button>
-          <button type="button" class="btn ghost" data-action="conocenos" data-panel="preguntas" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>Preguntas frecuentes</button>
+          <button type="button" class="btn ghost" data-action="conocenos" data-panel="que-es" aria-pressed="true">Qué es Necutla</button>
+          <button type="button" class="btn ghost" data-action="conocenos" data-panel="como-funciona" aria-pressed="false">Cómo funciona</button>
+          <button type="button" class="btn ghost" data-action="conocenos" data-panel="app-android" aria-pressed="false">Necutla en tu celular</button>
+          <button type="button" class="btn ghost" data-action="conocenos" data-panel="preguntas" aria-pressed="false">Preguntas frecuentes</button>
         </div>
         <div class="conocenos-paneles">
     <section class="info-portada conocenos-panel" id="que-es" aria-labelledby="que-es-title">
       <div class="section-header-row">
         <div>
           <h3 class="section-title" id="que-es-title">Qué es Necutla</h3>
-          <p class="section-desc">Las tiendas de la comunidad estudiantil, juntas en un solo lugar.</p>
+          <p class="section-desc">Las tiendas de la comunidad estudiantil, juntas en un solo lugar</p>
         </div>
       </div>
       <div class="info-texto">
@@ -255,7 +248,7 @@
       <div class="section-header-row">
         <div>
           <h3 class="section-title" id="como-funciona-title">Cómo funciona</h3>
-          <p class="section-desc">Tres pasos para pedir con tu cuenta.</p>
+          <p class="section-desc">Tres pasos para pedir con tu cuenta</p>
         </div>
       </div>
       <ol class="grid pasos">
@@ -281,7 +274,7 @@
       <div class="section-header-row">
         <div>
           <h3 class="section-title" id="app-android-title">Necutla en tu celular</h3>
-          <p class="section-desc">Por ahora solo para Android.</p>
+          <p class="section-desc">Por ahora solo para Android</p>
         </div>
         <a class="btn" href="/app/necutla-android.apk">
           <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
@@ -300,7 +293,7 @@
       <div class="section-header-row">
         <div>
           <h3 class="section-title" id="preguntas-title">Preguntas frecuentes</h3>
-          <p class="section-desc">Lo que más nos preguntan antes de hacer su primer pedido.</p>
+          <p class="section-desc">Lo que más nos preguntan antes de hacer su primer pedido</p>
         </div>
       </div>
       <div class="faq">

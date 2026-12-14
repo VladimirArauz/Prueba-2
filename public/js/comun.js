@@ -539,15 +539,15 @@ function etiquetasProducto(p) {
   return [
     oferta ? `<span class="tag-oferta${oferta.clase === "remate" ? " is-remate" : ""}">${icon("tag")}${escapeHTML(oferta.titulo)}</span>` : "",
     p.disponibilidad && p.disponibilidad !== "Disponible" ? `<span class="status-badge">${escapeHTML(p.disponibilidad)}</span>` : "",
-    p.colores_total > 1 ? `<span class="status-badge">${p.colores_total} colores</span>` : "",
-    p.agotado ? `<span class="status-badge is-off">Agotado</span>` : ""
+    p.colores_total > 1 ? `<span class="status-badge">${p.colores_total} colores</span>` : ""
+    // "Agotado" ya lo dice el botón deshabilitado (plan 2026-12-13-unslop): no se repite en etiqueta
   ].join("");
 }
 
-// opciones.placa: en las tarjetas el precio va en la placa amarilla (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra)
-function precioProducto(p, opciones = {}) {
+// El precio va en texto --tinta grande, sin placa amarilla (plan 2026-12-13-unslop)
+function precioProducto(p) {
   const oferta = p.oferta;
-  const clase = opciones.placa ? "price price-placa" : "price";
+  const clase = "price";
   if (!oferta || oferta.precio_oferta === null) return `<div class="${clase}">${escapeHTML(textoPrecio(p))}</div>`;
   return `<div class="price-row"><span class="${clase}">${money(oferta.precio_oferta)}</span><s class="price-old">${money(p.precio)}</s>${oferta.descuento ? `<span class="price-off">Ahorras ${oferta.descuento}%</span>` : ""}</div>`;
 }
@@ -568,7 +568,7 @@ function accionProducto(p, opciones = {}) {
     return `<a class="btn secondary" href="/p/${Number(p.id)}">${icon("palette")}Elegir color</a>`;
   }
   const datos = `data-tipo="producto" data-id="${Number(p.id)}" data-nombre="${escapeHTML(p.nombre)}" data-precio="${Number(p.oferta?.precio_oferta ?? p.precio)}" data-tienda="${escapeHTML(p.tienda || "")}"`;
-  // En la tarjeta el amarillo es del precio: el botón va secundario.
+  // En la tarjeta el botón va secundario: con 20 tarjetas, 20 botones amarillos competirían con los productos.
   if (!opciones.enDetalle) return `<button type="button" class="btn secondary" data-action="agregar" ${datos}>${icon("shopping-cart")}Agregar al carrito</button>`;
   // En la ficha, "Pedir ahora" es la acción principal (plan 2026-11-29-pedir-ahora-e-investigacion-de-pagos)
   return `<div class="producto-botones">
@@ -783,7 +783,7 @@ function tarjetaProducto(p, opciones = {}) {
         <a class="card-img-wrap${carrusel}" href="${enlace}" tabindex="-1" aria-hidden="true"><img src="${escapeHTML(fotos[0])}" alt="" ${opciones.primera ? "" : `loading="lazy" `}decoding="async"></a>
         ${letrero}
       </div>
-      ${precioProducto(p, { placa: true })}
+      ${precioProducto(p)}
       <h3><a class="card-link" href="${enlace}">${escapeHTML(p.nombre)}</a></h3>
       ${estrellas(p.calificacion, p.resenas)}
       ${etiquetas ? `<div class="card-tags">${etiquetas}</div>` : ""}
@@ -911,7 +911,7 @@ function botonListo(boton) {
 // Mientras llega la API, el contenedor muestra bloques planos con la forma de lo que va a llegar.
 // aria-busy se quita solo cuando se pinta otra cosa en el contenedor (datos, vacío o error).
 const PIEZAS_ESQUELETO = {
-  // Mismo orden que la tarjeta: foto, placa del precio, nombre en dos líneas, estrellas y botón
+  // Mismo orden que la tarjeta: foto, precio, nombre en dos líneas, estrellas y botón
   tarjeta: () => `<div class="card card-producto esqueleto-card"><span class="esqueleto esqueleto-img"></span>
     <span class="esqueleto esqueleto-placa"></span><span class="esqueleto esqueleto-nombre"></span>
     <span class="esqueleto esqueleto-linea is-corta"></span><span class="esqueleto esqueleto-boton"></span></div>`,
@@ -1289,54 +1289,6 @@ async function cargarTiendasPie() {
     const tiendas = await obtenerTiendas();
     lista.innerHTML = tiendas.map(t => `<li><a href="/t/${escapeHTML(t.slug)}">${escapeHTML(t.nombre)}</a></li>`).join("");
   } catch (e) { /* el pie se queda sin la lista */ }
-}
-
-// ================= Entradas al bajar (plan 2026-10-20) =================
-// Sin JS o con movimiento reducido no se oculta nada: la clase .anim solo se pone aquí.
-const BLOQUES_REVELAR = ".page-head, .section-header-row, .hero-copy, .board, .letrero-head, .vitrina-head, "
-  + ".search-form, .filters, .store-meta, .admin-card, .cart-items-card, .cart-summary-card, .cart-group, "
-  + ".producto-detalle, .opiniones-resumen, .auth, .footer-grid";
-const GRIDS_REVELAR = ".grid, .board-list, .letrero-grid, .today-list, .opinion-list";
-const ANIMAR = "IntersectionObserver" in window
-  && window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
-let observadorEntradas = null;
-
-function marcarEntradas(raiz) {
-  const marcar = (selector, clase) => {
-    const encontrados = [...raiz.querySelectorAll(selector)];
-    if (raiz.matches && raiz.matches(selector)) encontrados.push(raiz);
-    encontrados.forEach(el => {
-      if (el.classList.contains(clase) || el.closest(".sidebar")) return;
-      el.classList.add(clase);
-      observadorEntradas.observe(el);
-    });
-  };
-  marcar(BLOQUES_REVELAR, "revelar");
-  marcar(GRIDS_REVELAR, "revelar-grid");
-}
-
-function initEntradas() {
-  if (!ANIMAR) return;
-  observadorEntradas = new IntersectionObserver(entradas => {
-    entradas.forEach(entrada => {
-      if (!entrada.isIntersecting) return;
-      entrada.target.classList.add("visible");
-      observadorEntradas.unobserve(entrada.target);
-    });
-  }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
-  marcarEntradas(document.body);
-  // Lo que llega después de la API (vitrina, tarjetas, resultados) también entra animado
-  new MutationObserver(cambios => {
-    cambios.forEach(c => c.addedNodes.forEach(nodo => {
-      if (nodo.nodeType === 1) marcarEntradas(nodo);
-    }));
-  }).observe(document.body, { childList: true, subtree: true });
-}
-
-// comun.js se carga al final del <body>: se marca antes del primer pintado para que no parpadee
-if (ANIMAR) {
-  document.documentElement.classList.add("anim");
-  initEntradas();
 }
 
 // ================= Barra lateral (plan 2026-10-20) =================

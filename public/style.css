@@ -56,6 +56,17 @@
   --letra-h2: 1.75rem;       /* 28: h2 de sección, cifras */
   --letra-titulo: clamp(2.25rem, 4.6vw, 3.5rem); /* 36 a 56: h1 de página */
 
+  /* Espacios (plan 2026-12-13-unslop): márgenes, rellenos y separaciones en múltiplos de 4.
+     Solo se salen de la escala los ajustes de 2px dentro de controles chicos y los que centran un icono. */
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 20px;
+  --e-6: 24px;
+  --e-8: 32px;
+  --e-12: 48px;
+
   /* Forma */
   --r-btn: 6px;
   --r-card: 10px;
@@ -71,7 +82,6 @@
   --t-media: 0.25s var(--curva-entra);  /* hover y menús */
   --t-lenta: 0.45s var(--curva-entra);  /* barra lateral y entradas */
   --t-panel: 0.65s var(--curva-mueve); /* panel del login */
-  --sombra-1: 0 6px 18px rgba(23, 41, 92, .10);  /* hover de tarjetas */
   --sombra-2: 0 24px 60px rgba(23, 41, 92, .16); /* barra abierta, submenú, tarjeta de login */
   --velo: rgba(23, 41, 92, .4);                  /* fondo detrás del cajón del menú */
   /* Plan 2026-10-30 (excepción autorizada por el usuario solo para este plan): brillo de --wa (#157F44)
@@ -121,7 +131,7 @@ a {
 h1, h2, h3, h4 {
   color: var(--tinta);
   line-height: 1.15;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 h1, h2, h3 {
@@ -130,7 +140,7 @@ h1, h2, h3 {
 
 h1 {
   font-size: var(--letra-titulo);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 125;
   letter-spacing: -0.01em;
   line-height: 1.02;
@@ -707,7 +717,7 @@ body {
 .side-flyout-title {
   color: var(--tinta);
   font-size: var(--letra-media);
-  font-weight: 700;
+  font-weight: 600;
   font-variation-settings: 'wdth' 112;
 }
 
@@ -811,7 +821,7 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 16px;
+    padding: 12px 16px;
     background: var(--hoja);
     border-bottom: 1px solid var(--linea);
   }
@@ -912,7 +922,7 @@ body {
 
 .brand-title {
   font-size: var(--letra-h3);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 125;
   line-height: 1.05;
 }
@@ -933,7 +943,7 @@ body {
   background: var(--aviso);
   color: #FFFFFF;
   font-size: var(--letra-chica);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   border-radius: 12px;
@@ -949,7 +959,7 @@ body {
 
 /* ================= 2. HERO: tablero directorio ================= */
 /* Parallax (plan 2026-11-07, excepción autorizada por el usuario solo para ese plan): al bajar, el texto y
-   el tablero se separan un poco. Va con translate porque transform lo usa la entrada .revelar.
+   el tablero se separan un poco. Va con la propiedad translate, aparte de transform.
    Sin soporte de animation-timeline, el hero se queda quieto. */
 @media (min-width: 53.8125em) and (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: scroll()) {
@@ -1020,7 +1030,7 @@ body {
   gap: 8px 12px;
   color: var(--tinta);
   font-size: var(--letra-h3);
-  font-weight: 700;
+  font-weight: 600;
   font-variation-settings: 'wdth' 112;
   line-height: 1.3;
 }
@@ -1028,7 +1038,7 @@ body {
 /* La palabra más larga, invisible, reserva el ancho: la caja no cambia de tamaño al girar */
 .hero-giro-caja {
   display: inline-grid;
-  padding: 4px 14px;
+  padding: 4px 16px;
   background: var(--tinta);
   color: var(--senal);
   border-radius: var(--r-panel);
@@ -1093,7 +1103,7 @@ body {
 .board {
   background: var(--tinta);
   border-radius: var(--r-panel);
-  padding: 10px 0;
+  padding: 12px 0;
   color: #FFFFFF;
 }
 
@@ -1105,8 +1115,8 @@ body {
 .board-marca {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 24px 18px;
+  gap: 16px;
+  padding: 12px 24px 20px;
   border-bottom: 1px solid var(--linea-tinta);
 }
 
@@ -1133,7 +1143,7 @@ body {
 .board-marca strong {
   color: var(--senal);
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 125;
   line-height: 1.1;
 }
@@ -1152,7 +1162,7 @@ body {
   text-decoration: none;
   border-bottom: 1px solid var(--linea-tinta);
   font-size: var(--letra-h3);
-  font-weight: 700;
+  font-weight: 600;
   font-variation-settings: 'wdth' 112;
   transition: background-color var(--t-fast);
 }
@@ -1185,8 +1195,8 @@ body {
 .board-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
-  padding: 14px 24px 8px;
+  gap: 8px 20px;
+  padding: 16px 24px 8px;
   color: var(--tinta-suave);
   font-size: var(--letra-chica);
 }
@@ -1256,7 +1266,7 @@ body {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   transition: border-color var(--t-fast);
 }
 
@@ -1271,7 +1281,7 @@ body {
   border-radius: var(--r-btn);
   overflow: hidden;
   background: var(--gis);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .card-img-wrap img,
@@ -1295,7 +1305,7 @@ body {
   font-variation-settings: 'wdth' 100;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .card p {
@@ -1310,14 +1320,14 @@ body {
 
 .card-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
   margin-top: 4px;
 }
 
 .price {
   font-size: var(--letra-media);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--tinta);
 }
@@ -1326,7 +1336,7 @@ body {
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .form-group.full-width {
@@ -1347,7 +1357,7 @@ label {
 input, select, textarea {
   width: 100%;
   min-height: 44px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: var(--hoja);
   border: 1px solid var(--linea);
   border-radius: var(--r-btn);
@@ -1372,7 +1382,7 @@ input:focus, select:focus, textarea:focus {
 }
 
 input[type="file"] {
-  padding: 6px;
+  padding: 8px;
   font-size: var(--letra-chica);
   color: var(--texto-2);
 }
@@ -1400,7 +1410,7 @@ textarea {
 
 .notice {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: flex-start;
   background: var(--gis);
   border: 1px solid var(--linea);
@@ -1457,26 +1467,26 @@ textarea {
 .cart-summary-fields {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   margin-bottom: 20px;
 }
 
 .cart-summary-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .cart-table-head,
 .cart-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 48px;
-  gap: 14px;
+  gap: 16px;
   align-items: center;
 }
 
 .cart-table-head {
-  padding: 14px 0 10px;
+  padding: 16px 0 12px;
   border-bottom: 1px solid var(--linea);
   font-size: var(--letra-chica);
   font-weight: 600;
@@ -1534,19 +1544,21 @@ textarea {
 .qty-control .qty-value {
   min-width: 28px;
   text-align: center;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .subtotal {
+  white-space: nowrap;
   color: var(--tinta);
   font-size: var(--letra-media);
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
 .total-display {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: 12px;
@@ -1561,8 +1573,9 @@ textarea {
 }
 
 .total-amount {
+  white-space: nowrap;
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 112;
   font-variant-numeric: tabular-nums;
 }
@@ -1572,7 +1585,7 @@ textarea {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
 }
 
 .cart-empty .icon-lg {
@@ -1580,7 +1593,7 @@ textarea {
 }
 
 .cart-empty p {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 /* ================= NECUTOOLS ================= */
@@ -1622,7 +1635,7 @@ textarea {
 }
 
 .form-actions {
-  margin-top: 22px;
+  margin-top: 24px;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -1665,7 +1678,13 @@ textarea {
 
 .cuenta-subsecciones {
   max-width: 47.5rem;
-  margin: 16px auto 0;
+  margin: 16px 0 0;
+}
+
+/* Mi cuenta va a la izquierda, alineada con su título (plan 2026-12-13-unslop) */
+main:has(.cuenta-subsecciones) .admin-auth,
+main:has(.cuenta-subsecciones) .auth {
+  margin-inline: 0;
 }
 
 /* Mis pedidos en Mi cuenta (plan 2026-11-22-app-nativa-mis-pedidos-y-descarga) */
@@ -1699,7 +1718,7 @@ textarea {
 
 /* La nota que deja la tienda en el pedido (plan 2026-12-13-nota-del-pedido-para-el-cliente) */
 .mis-pedidos-nota {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 8px 12px;
   border-left: 3px solid var(--tinta);
   background: var(--gis);
@@ -1711,7 +1730,7 @@ textarea {
 .mis-pedidos-total {
   max-width: none;
   margin: 0;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--linea);
   display: flex;
   justify-content: space-between;
@@ -1821,8 +1840,8 @@ textarea {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 8px;
+  padding: 4px 12px;
   border: 1px solid var(--linea);
   border-radius: 999px;
   background: var(--gis);
@@ -1839,12 +1858,12 @@ textarea {
   max-width: min(26.25rem, calc(100% - 32px));
   background: var(--tinta);
   color: #FFFFFF;
-  padding: 14px 18px;
+  padding: 16px 20px;
   border-radius: var(--r-btn);
   box-shadow: 0 8px 24px rgba(23, 41, 92, 0.25);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   z-index: 2000;
   opacity: 0;
   transform: translateY(12px);
@@ -1964,14 +1983,14 @@ textarea {
 .dialogo-caja {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   padding: 24px;
 }
 
 .dialogo-cabeza {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 
 .dialogo-cabeza h2 {
@@ -2034,7 +2053,7 @@ textarea {
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 @keyframes dialogo-entra {
@@ -2101,7 +2120,7 @@ textarea {
 .footer-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 12px;
 }
 
@@ -2114,13 +2133,13 @@ textarea {
 .footer-col h4 {
   color: #FFFFFF;
   font-size: var(--letra-base);
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .footer-col h3 {
   font-size: var(--letra-media);
   font-variation-settings: 'wdth' 125;
-  font-weight: 800;
+  font-weight: 700;
   margin: 0;
 }
 
@@ -2157,7 +2176,7 @@ textarea {
 }
 
 .footer-hours + .footer-hours {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .footer-bottom {
@@ -2178,7 +2197,7 @@ textarea {
 .footer-autor {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .footer-autor img {
@@ -2253,7 +2272,7 @@ textarea {
 .store-cart-fields {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .cart-message {
@@ -2306,7 +2325,7 @@ textarea {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 12px;
 }
 
 .price-old {
@@ -2325,14 +2344,14 @@ textarea {
 .card-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 /* Etiqueta de oferta: relleno señal con borde tinta (nunca texto amarillo sobre claro) */
 .tag-oferta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   align-self: flex-start;
   padding: 2px 8px;
   border: 1px solid var(--tinta);
@@ -2340,7 +2359,7 @@ textarea {
   background: var(--senal);
   color: var(--tinta);
   font-size: var(--letra-chica);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.5;
 }
 
@@ -2360,7 +2379,7 @@ textarea {
 .offer-card .offer-valor {
   color: var(--tinta);
   font-size: var(--letra-h3);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
@@ -2407,7 +2426,7 @@ textarea {
 .letrero-item {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   padding: 20px;
   border: 1px solid var(--linea-tinta);
   border-radius: var(--r-card);
@@ -2446,7 +2465,7 @@ textarea {
 .letrero-item .price {
   color: var(--hoja);
   font-size: var(--letra-h3);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .letrero-item .price-old {
@@ -2477,8 +2496,8 @@ textarea {
 .today-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 20px;
+  gap: 16px;
+  padding: 16px 20px;
   color: var(--tinta);
   text-decoration: none;
   border-bottom: 1px solid var(--linea);
@@ -2496,7 +2515,7 @@ textarea {
   flex: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 2px 12px;
   align-items: baseline;
 }
 
@@ -2511,7 +2530,7 @@ textarea {
 /* Buscador */
 .search-form {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   max-width: 40rem;
   margin-bottom: 28px;
 }
@@ -2644,7 +2663,7 @@ input[type="search"]::-webkit-search-cancel-button {
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px 16px;
-  padding: 18px 0 14px;
+  padding: 20px 0 16px;
   border-bottom: 2px solid var(--tinta);
 }
 
@@ -2652,8 +2671,8 @@ input[type="search"]::-webkit-search-cancel-button {
 .cart-group-head h3.cart-tienda {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
+  gap: 12px;
+  padding: 8px 12px;
   border-radius: var(--r-panel);
   background: var(--tinta);
   color: var(--hoja);
@@ -2674,11 +2693,11 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .cart-item-tags {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .cart-totals {
-  padding: 14px 0 18px;
+  padding: 16px 0 20px;
   border-top: 1px solid var(--linea);
   display: flex;
   flex-direction: column;
@@ -2696,14 +2715,14 @@ input[type="search"]::-webkit-search-cancel-button {
 .cart-totals .total-line.total-final {
   color: var(--tinta);
   font-size: var(--letra-h3);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 112;
 }
 
 .cart-group-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* El nombre de la tienda puede ser largo: el botón de envío puede usar dos líneas */
@@ -2759,8 +2778,8 @@ input[type="search"]::-webkit-search-cancel-button {
 .check-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 6px 0;
+  gap: 8px 20px;
+  padding: 8px 0;
 }
 
 .check-group label,
@@ -2779,7 +2798,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .casilla-edad input[type="checkbox"] {
   flex-shrink: 0;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
 input[type="checkbox"] {
@@ -2800,7 +2819,7 @@ legend {
   font-size: var(--letra-chica);
   font-weight: 600;
   color: var(--tinta);
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .form-hint {
@@ -2818,7 +2837,7 @@ legend {
 
 .sub-list {
   list-style: none;
-  margin-top: 18px;
+  margin-top: 20px;
   border: 1px solid var(--linea);
   border-radius: var(--r-btn);
 }
@@ -2826,9 +2845,9 @@ legend {
 .sub-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6.25rem auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--linea);
 }
 
@@ -2838,19 +2857,19 @@ legend {
 
 .sub-row .sub-actions {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .pack-items {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .pack-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6.25rem 36px;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 
@@ -2918,7 +2937,7 @@ legend {
   .store-cart .cart-row,
   .cart-group .cart-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 10px 14px;
+    gap: 12px 16px;
   }
   .cart-group {
     padding: 4px 16px 20px;
@@ -2970,10 +2989,6 @@ legend {
   .card:hover, .card:hover img, .btn:hover, .btn:active, .btn:hover .icon,
   .letrero-item:hover, .letrero-item:hover img, .board-row:hover .board-name,
   .side-link:hover .side-ico, .side-tienda:hover .side-ico {
-    transform: none !important;
-  }
-  .revelar, .revelar-grid > * {
-    opacity: 1 !important;
     transform: none !important;
   }
 }
@@ -3036,7 +3051,7 @@ a.card-img-wrap {
 }
 
 .rating > span {
-  margin-left: 6px;
+  margin-left: 8px;
 }
 
 .rating-none {
@@ -3059,7 +3074,7 @@ a.card-img-wrap {
 
 .price-off {
   font-size: var(--letra-chica);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--tinta);
 }
 
@@ -3125,7 +3140,7 @@ a.card-img-wrap {
 .cifra dd {
   margin: 0;
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 112;
   line-height: 1.2;
   color: var(--tinta);
@@ -3290,7 +3305,7 @@ img.admin-thumb.foto-completa {
 }
 
 .carrusel-destinos {
-  margin: 14px 0 8px;
+  margin: 16px 0 8px;
 }
 
 .producto-info {
@@ -3344,7 +3359,7 @@ img.admin-thumb.foto-completa {
   gap: 8px;
   max-width: 100%;
   min-height: 44px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--r-panel);
   background: var(--tinta);
   color: var(--hoja);
@@ -3387,7 +3402,7 @@ img.admin-thumb.foto-completa {
 
 .resumen-promedio {
   font-size: var(--letra-titulo);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 125;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -3397,7 +3412,7 @@ img.admin-thumb.foto-completa {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .dist-row {
@@ -3434,7 +3449,7 @@ img.admin-thumb.foto-completa {
 .opiniones-orden {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
@@ -3471,7 +3486,7 @@ img.admin-thumb.foto-completa {
 }
 
 .opinion-autor {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .opinion-fecha {
@@ -3486,7 +3501,7 @@ img.admin-thumb.foto-completa {
 }
 
 .opinion-respuesta {
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-left: 4px solid var(--tinta);
   border-radius: var(--r-btn);
   background: var(--gis);
@@ -3566,23 +3581,16 @@ img.admin-thumb.foto-completa {
   }
 }
 
-/* ================= MOVIMIENTO: HOVER Y ENTRADAS (plan 2026-10-20) =================
-   Excepción autorizada por el usuario: las cosas se levantan en hover y las secciones
-   aparecen al bajar. Solo se animan transform, opacity, sombra y colores.
+/* ================= MOVIMIENTO: HOVER (plan 2026-12-13-unslop) =================
+   Las tarjetas y los botones solo cambian de color o de borde: nada sube, crece ni entra al bajar.
    Con prefers-reduced-motion: reduce, todo se apaga (bloque de arriba). */
 .card,
 .letrero-item {
-  transition: border-color var(--t-media), transform var(--t-media), box-shadow var(--t-media);
-}
-
-.card-img-wrap img,
-.letrero-item .letrero-img img {
-  transition: transform var(--t-lenta);
+  transition: border-color var(--t-fast);
 }
 
 .btn {
-  transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast),
-    transform var(--t-media), box-shadow var(--t-media);
+  transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
 }
 
 .btn .icon,
@@ -3616,36 +3624,12 @@ img.admin-thumb.foto-completa {
 
 @media (hover: hover) {
   .card:hover {
-    transform: translateY(-4px);
-    box-shadow: var(--sombra-1);
     border-color: var(--tinta);
   }
   .letrero-item:hover {
-    transform: translateY(-4px);
     border-color: var(--tinta-suave);
   }
-  .card:hover .card-img-wrap img,
-  .letrero-item:hover .letrero-img img {
-    transform: scale(1.04);
-  }
 
-  /* Botones: suben 2px sobre un escalón plano del color de su borde y bajan al presionar */
-  .btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 3px 0 var(--tinta);
-  }
-  .btn.wa:hover {
-    box-shadow: 0 3px 0 var(--wa-oscuro);
-  }
-  .btn.danger:hover {
-    box-shadow: 0 3px 0 var(--tinta);
-  }
-  .btn.ghost:hover,
-  .btn:disabled:hover,
-  .btn[aria-disabled="true"]:hover {
-    transform: none;
-    box-shadow: none;
-  }
   .btn:hover .icon {
     transform: translateX(2px);
   }
@@ -3665,47 +3649,6 @@ img.admin-thumb.foto-completa {
   }
 }
 
-.btn:active,
-.btn.wa:active,
-.btn.danger:active {
-  transform: translateY(0);
-  box-shadow: none;
-}
-
-/* Entradas: comun.js pone .anim en <html> (solo con JS y sin movimiento reducido)
-   y .visible cuando el bloque entra a la pantalla */
-.anim .revelar {
-  opacity: 0;
-  transform: translateY(16px);
-  transition: opacity var(--t-lenta), transform var(--t-lenta);
-}
-
-.anim .revelar.visible {
-  opacity: 1;
-  transform: none;
-}
-
-/* Grids: los hijos entran escalonados (60ms entre cada uno, máximo 8 pasos).
-   Animación sin "forwards": al terminar, el hover vuelve a controlar transform. */
-.anim .revelar-grid:not(.visible) > * {
-  opacity: 0;
-}
-
-.anim .revelar-grid.visible > * {
-  animation: subir 0.5s var(--curva-entra) backwards;
-}
-
-.anim .revelar-grid.visible > :nth-child(2) { animation-delay: 60ms; }
-.anim .revelar-grid.visible > :nth-child(3) { animation-delay: 120ms; }
-.anim .revelar-grid.visible > :nth-child(4) { animation-delay: 180ms; }
-.anim .revelar-grid.visible > :nth-child(5) { animation-delay: 240ms; }
-.anim .revelar-grid.visible > :nth-child(6) { animation-delay: 300ms; }
-.anim .revelar-grid.visible > :nth-child(7) { animation-delay: 360ms; }
-.anim .revelar-grid.visible > :nth-child(n+8) { animation-delay: 420ms; }
-
-@keyframes subir {
-  from { opacity: 0; transform: translateY(18px); }
-}
 
 /* ================= CUENTA: LOGIN CON PANEL DESLIZANTE (plan 2026-10-20) =================
    Iniciar sesión a la izquierda, crear cuenta a la derecha; el panel --tinta tapa el
@@ -3794,7 +3737,7 @@ img.admin-thumb.foto-completa {
 
 .campo-icono input {
   width: 100%;
-  padding-left: 42px;
+  padding-left: 40px;
 }
 
 .campo-icono.con-ver input {
@@ -3914,7 +3857,7 @@ img.admin-thumb.foto-completa {
 .auth-panel-titulo {
   color: var(--hoja);
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
   font-variation-settings: 'wdth' 112;
   line-height: 1.2;
 }
@@ -4194,7 +4137,7 @@ img.admin-thumb.foto-completa {
   display: inline-block;
   width: 22px;
   border-top: 2px solid var(--tinta);
-  margin-right: -6px;
+  margin-right: -8px;
 }
 
 .leyenda-linea.is-punteada {
@@ -4491,7 +4434,7 @@ img.admin-thumb.foto-completa {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   font-size: var(--letra-chica);
   line-height: 1.4;
@@ -4552,7 +4495,7 @@ img.admin-thumb.foto-completa {
 .medidor-bloque {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .medidor {
@@ -4614,7 +4557,7 @@ img.admin-thumb.foto-completa {
 .reglas-password li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .reglas-password .icon {
@@ -4665,7 +4608,7 @@ img.admin-thumb.foto-completa {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border: 2px solid var(--linea);
   border-radius: var(--r-btn);
   background: var(--hoja);
@@ -4680,7 +4623,7 @@ img.admin-thumb.foto-completa {
 
 .color-opciones input:checked + .color-opcion {
   border-color: var(--tinta);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .color-opciones input:checked + .color-opcion .color-muestra {
@@ -4771,7 +4714,7 @@ img.admin-thumb.foto-completa {
 .esqueleto-img {
   width: 100%;
   aspect-ratio: 16 / 10;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
 }
 
 .esqueleto-linea {
@@ -4817,12 +4760,6 @@ img.admin-thumb.foto-completa {
   border-color: var(--linea);
 }
 
-/* Los esqueletos no entran animados ni suben con el hover: solo pulsan */
-.anim .revelar-grid > [aria-hidden="true"]:is(.esqueleto-card, .esqueleto-fila, .esqueleto-letrero) {
-  opacity: 1;
-  animation: none;
-}
-
 @media (hover: hover) {
   .esqueleto-card:hover,
   .esqueleto-letrero:hover {
@@ -4843,7 +4780,7 @@ img.admin-thumb.foto-completa {
    Con movimiento reducido no hay pop, temblor ni brillo animado. */
 .auth-olvide {
   align-self: flex-start;
-  margin-top: -6px;
+  margin-top: -8px;
   font-size: var(--letra-chica);
 }
 
@@ -4870,7 +4807,7 @@ img.admin-thumb.foto-completa {
   color: var(--tinta);
   font: inherit;
   font-size: var(--letra-h2);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
   caret-color: var(--tinta);
@@ -4902,7 +4839,7 @@ img.admin-thumb.foto-completa {
 .codigo-estado {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 1.6em;
   margin: 12px 0 20px;
   font-size: var(--letra-chica);
@@ -4915,7 +4852,7 @@ img.admin-thumb.foto-completa {
 
 .codigo-estado.is-ok {
   color: var(--wa);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .codigo-estado .icon {
@@ -5004,7 +4941,7 @@ img.admin-thumb.foto-completa {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--tinta);
   font-variant-numeric: tabular-nums;
 }
@@ -5027,8 +4964,8 @@ img.admin-thumb.foto-completa {
   align-items: center;
   gap: 16px;
   min-height: 44px;
-  padding: 14px 0;
-  font-weight: 700;
+  padding: 16px 0;
+  font-weight: 600;
   color: var(--tinta);
   cursor: pointer;
 }
@@ -5085,7 +5022,7 @@ img.admin-thumb.foto-completa {
 }
 
 .legal li + li {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .legal-fecha {
@@ -5301,7 +5238,7 @@ img.admin-thumb.foto-completa {
 
 /* ======================================================================================================
    TIENDA EN LÍNEA (plan 2026-11-24-rediseno-tienda-en-linea)
-   Barra de la tienda con el buscador grande, banner de promociones, beneficios, tiendas en fila, ofertas
+   Barra de la tienda con el buscador grande, banner de promociones, tiendas en fila, ofertas
    de hoy en riel, rejilla densa de productos (5 → 3 → 2), Conócenos y la ficha del producto.
    ====================================================================================================== */
 
@@ -5560,14 +5497,14 @@ img.admin-thumb.foto-completa {
   flex-direction: column;
   justify-content: center;
   align-items: flex-start;
-  gap: 14px;
+  gap: 16px;
   padding: 32px 36px 76px;
 }
 
 .banner-texto h1,
 .banner-texto h2 {
   font-size: clamp(2rem, 3.4vw, 2.75rem);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.05;
   font-variation-settings: 'wdth' 125;
   text-wrap: balance;
@@ -5587,7 +5524,7 @@ img.admin-thumb.foto-completa {
 
 .banner-precio strong {
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .banner-precio s,
@@ -5645,48 +5582,6 @@ img.admin-thumb.foto-completa {
   background: var(--tinta);
 }
 
-/* Beneficios: cómo se compra, en una franja */
-.beneficios {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--linea);
-  border-radius: var(--r-card);
-  background: var(--hoja);
-}
-
-.beneficio {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 20px;
-}
-
-.beneficio + .beneficio {
-  border-left: 1px solid var(--linea);
-}
-
-.beneficio > .icon {
-  width: 28px;
-  height: 28px;
-  color: var(--tinta);
-}
-
-.beneficio strong {
-  display: block;
-  color: var(--tinta);
-  line-height: 1.3;
-}
-
-.beneficio span {
-  display: block;
-  color: var(--texto-2);
-  font-size: var(--letra-chica);
-  line-height: 1.35;
-}
-
 .seccion {
   margin-top: 48px;
 }
@@ -5711,7 +5606,7 @@ img.admin-thumb.foto-completa {
 .tienda-tile-foto {
   display: block;
   aspect-ratio: 1 / 1;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   border: 1px solid var(--linea);
   border-radius: var(--r-card);
   background: var(--gis);
@@ -5730,7 +5625,7 @@ img.admin-thumb.foto-completa {
 }
 
 .tienda-tile strong {
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.3;
 }
 
@@ -5772,7 +5667,7 @@ img.admin-thumb.foto-completa {
 .reloj {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -5835,7 +5730,7 @@ img.admin-thumb.foto-completa {
 
 /* Tarjeta de producto: foto cuadrada, precio primero, nombre en dos líneas */
 .card.card-producto {
-  gap: 6px;
+  gap: 8px;
   padding: 12px;
 }
 
@@ -5852,7 +5747,7 @@ img.admin-thumb.foto-completa {
 .card-producto .price,
 .card-producto .price-row .price {
   font-size: var(--letra-h3);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
 }
 
@@ -5871,8 +5766,8 @@ img.admin-thumb.foto-completa {
   min-height: 2.7em;
 }
 
-/* Jerarquía 60-30-10 (plan 2026-11-27-jerarquia-precio-tienda-y-nombre-en-barra): el precio es el 10 % amarillo,
-   la tienda es un letrero aparte sobre la foto y lo demás baja de peso. */
+/* Jerarquía (planes 2026-11-27 y 2026-12-13-unslop): el precio en texto grande, la tienda es un letrero aparte
+   sobre la foto y lo demás baja de peso. */
 .card-foto {
   position: relative;
 }
@@ -5883,10 +5778,10 @@ img.admin-thumb.foto-completa {
   left: 8px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   max-width: calc(100% - 16px);
   min-height: 32px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: var(--r-panel);
   background: var(--tinta);
   color: var(--hoja);
@@ -5913,18 +5808,6 @@ img.admin-thumb.foto-completa {
   background: var(--tinta-2);
 }
 
-.card-producto .price.price-placa {
-  align-self: flex-start;
-  padding: 2px 10px;
-  border: 2px solid var(--tinta);
-  border-radius: var(--r-btn);
-  background: var(--senal);
-  color: var(--tinta);
-  font-size: var(--letra-h3);
-  font-weight: 800;
-  line-height: 1.2;
-}
-
 .card-producto .price-row {
   align-items: center;
 }
@@ -5945,7 +5828,7 @@ img.admin-thumb.foto-completa {
   font-weight: 500;
 }
 
-/* Con la placa amarilla, la etiqueta de la oferta va en contorno (un solo amarillo por tarjeta); el remate sigue invertido */
+/* La etiqueta de la oferta va en contorno (el amarillo de relleno se guarda para el botón principal); el remate sigue invertido */
 .card-producto .tag-oferta:not(.is-remate) {
   background: var(--hoja);
 }
@@ -5955,10 +5838,10 @@ img.admin-thumb.foto-completa {
   display: none;
 }
 
-/* Esqueleto con la forma de la tarjeta nueva: placa del precio y nombre en dos líneas */
+/* Esqueleto con la forma de la tarjeta: precio y nombre en dos líneas */
 .esqueleto-placa {
-  width: 6.5rem;
-  height: 2.3rem;
+  width: 5rem;
+  height: 1.65rem;
 }
 
 .esqueleto-nombre {
@@ -5968,9 +5851,9 @@ img.admin-thumb.foto-completa {
 
 .card-producto > .btn {
   align-self: stretch;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: auto;
-  padding: 6px 0.75em;
+  padding: 8px 0.75em;
   font-size: var(--letra-chica);
   white-space: normal;
   text-align: center;
@@ -5994,7 +5877,7 @@ img.admin-thumb.foto-completa {
 .conocenos-menu {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .conocenos-menu .btn {
@@ -6042,7 +5925,7 @@ img.admin-thumb.foto-completa {
 .producto-info .price,
 .producto-info .price-row .price {
   font-size: var(--letra-h2);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 /* ----- Tableta ----- */
@@ -6055,15 +5938,6 @@ img.admin-thumb.foto-completa {
   }
   .tiendas-fila {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .beneficios {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .beneficio:nth-child(3) {
-    border-left: 0;
-  }
-  .beneficio:nth-child(n+3) {
-    border-top: 1px solid var(--linea);
   }
   .inicio-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -6113,7 +5987,7 @@ img.admin-thumb.foto-completa {
     display: none;
   }
   .barra-enlace {
-    padding: 0 10px;
+    padding: 0 12px;
   }
   .producto-detalle {
     grid-template-columns: minmax(0, 1fr);
@@ -6145,7 +6019,7 @@ img.admin-thumb.foto-completa {
   }
   .grid.grid-productos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 12px;
   }
   .card.card-producto {
     padding: 8px;
@@ -6154,16 +6028,13 @@ img.admin-thumb.foto-completa {
   .card-producto .price-row .price {
     font-size: var(--letra-media);
   }
-  .card-producto .price.price-placa {
-    font-size: var(--letra-media);
-  }
   .esqueleto-placa {
-    width: 5.5rem;
-    height: 2rem;
+    width: 4.5rem;
+    height: 1.35rem;
   }
   .riel-pista {
     grid-auto-columns: 46%;
-    gap: 10px;
+    gap: 12px;
   }
   .riel-flecha {
     display: none;
@@ -6178,10 +6049,6 @@ img.admin-thumb.foto-completa {
   }
   .tienda-tile {
     scroll-snap-align: start;
-  }
-  .beneficio {
-    padding: 12px;
-    gap: 8px;
   }
   .franja-hoy {
     padding: 16px;
@@ -6221,7 +6088,7 @@ img.admin-thumb.foto-completa {
 }
 
 .inicio-grid .board-row {
-  padding: 9px 20px;
+  padding: 8px 20px;
   font-size: var(--letra-media);
 }
 
@@ -6356,7 +6223,7 @@ img.admin-thumb.foto-completa {
 
 .producto-precio-caja {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .precio-nota {
@@ -6382,7 +6249,7 @@ img.admin-thumb.foto-completa {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 12px 16px;
 }
 
 .producto-entrega li + li {
@@ -6454,7 +6321,7 @@ img.admin-thumb.foto-completa {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px max(4vw, 12px) calc(10px + env(safe-area-inset-bottom));
+    padding: 12px max(4vw, 12px) calc(12px + env(safe-area-inset-bottom));
     background: var(--hoja);
     border-top: 1px solid var(--linea);
     translate: 0 100%;
@@ -6472,7 +6339,7 @@ img.admin-thumb.foto-completa {
   .barra-compra-precio {
     margin: 0;
     font-size: var(--letra-media);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -6609,15 +6476,15 @@ img.admin-thumb.foto-completa {
 
 .zona-foto-datos {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .zona-foto-estado {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  font-weight: 700;
+  gap: 8px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -6681,5 +6548,31 @@ img.admin-thumb.foto-completa {
 @media (prefers-reduced-motion: reduce) {
   .zona-foto-barra span {
     transition: none;
+  }
+}
+
+/* Con una sola diapositiva no hay controles: el hueco que les toca abajo se cierra (plan 2026-12-13-unslop) */
+.banner:has(.banner-controles[hidden]) .banner-texto {
+  padding-bottom: 32px;
+}
+
+/* Celular (plan 2026-12-13-unslop): el logo no se corta y "Agregar al carrito" cabe en un renglón */
+@media (max-width: 40em) {
+  .barra-marca .brand-title {
+    font-variation-settings: 'wdth' 100;
+  }
+  .barra-acciones .barra-enlace {
+    padding: 0 8px;
+  }
+  .card-producto > .btn {
+    min-height: 48px;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .card-producto > .btn .icon {
+    display: none;
+  }
+  .banner:has(.banner-controles[hidden]) .banner-texto {
+    padding-bottom: 24px;
   }
 }

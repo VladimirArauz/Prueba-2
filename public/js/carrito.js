@@ -44,7 +44,7 @@ function grupoHTML(grupo) {
   const esPaquete = grupo.tipo === "paquete";
   const destino = esPaquete
     ? `Paquete de temporada. Se avisa a ${grupo.tiendas.join(" y ")}.`
-    : `Pedido para los vendedores de ${grupo.nombre}.`;
+    : `Pedido para los vendedores de ${grupo.nombre}`;
   const incluye = esPaquete
     ? `<p>Incluye: ${grupo.incluye.map(i => `${i.cantidad} × ${escapeHTML(i.nombre)}`).join(", ")}</p>` : "";
   return `

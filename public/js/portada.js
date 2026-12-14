@@ -216,7 +216,7 @@ async function cargarMasPedidos() {
     if (!productos.length) return;
     if (criterio === "nuevos") {
       document.getElementById("mas-pedidos-title").textContent = "Lo nuevo en las tiendas";
-      document.getElementById("mas-pedidos-desc").textContent = "Lo último que subieron las tiendas de Necutla.";
+      document.getElementById("mas-pedidos-desc").textContent = "Lo último que subieron las tiendas de Necutla";
     }
     document.getElementById("mas-pedidos-grid").innerHTML = productos.map(p => tarjetaProducto(p, { conTienda: true })).join("");
     document.getElementById("mas-pedidos").hidden = false;

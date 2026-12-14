@@ -92,7 +92,7 @@ Lo nuevo debe ser sobrio y no competir con los productos.
 ### Tipografía
 
 - Una sola familia: **Archivo** (Google Fonts, eje `wdth`). No se agregan otras fuentes.
-- Jerarquía con el ancho: títulos grandes `wdth 125` / 800; h2 `wdth 112` / 700; resto `wdth 100`.
+- Jerarquía con el ancho: títulos grandes `wdth 125` / 700; h2 `wdth 112` / 600; resto `wdth 100`.
 - Cuerpo 16px, `line-height 1.6`, párrafos de máximo `68ch`.
 - Precios y totales con `font-variant-numeric: tabular-nums`.
 - **Sentence case siempre.** Prohibido `text-transform: uppercase` y etiquetas en mayúsculas.

@@ -10,7 +10,7 @@ Cómo se usa:
 - **Archivo** (`plans/memoria/AAAA-MM.md`): los "Cambios hechos" de meses pasados, sin cambiar el texto. Esos archivos
   **no se cargan al inicio**; se leen o se editan solo cuando hace falta. Al empezar un mes nuevo, las entradas del
   mes anterior se pasan a su archivo. Si este archivo pasa de unos 60 000 caracteres, se archiva antes.
-- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, y del 7 al 9, archivadas por tamaño el 2026-12-13).
+- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, y las del 12, archivadas por tamaño el 2026-12-14).
 
 ---
 
@@ -71,10 +71,13 @@ Cómo se usa:
 | `2026-12-08-pedido-que-no-se-guardaba.md` | Aplicado, subido a IONOS con la app 2.9.1 (2026-12-09), con commit y push de la web. El pedido de Navy se capturó a mano (#8) | 2026-12-08 |
 | `2026-12-12-rediseno-app-movil.md` | Aplicado (prompts 1 a 10): app 3.0.0 y carrito sin sesión en la web, subidos a IONOS (2026-12-13), con commit y push de la web. Falta que el usuario actualice su app normal desde el aviso | 2026-12-12 |
 | `2026-12-13-nota-del-pedido-para-el-cliente.md` | Aplicado, subido a IONOS con la app 3.0.1 y con commit y push (2026-12-13) | 2026-12-13 |
+| `2026-12-13-unslop-diseno-sin-cara-de-ia.md` | Aplicado (prompts 1 a 9): web y app 3.1.0 probadas, subidas a IONOS (2026-12-14), con commit y push de la web | 2026-12-13 |
 
 ---
 
 ## Pendientes
+
+**Unslop y app 3.1.0 (2026-12-14, subido):** (a) Respaldo en IONOS: `~/necutla/respaldos/2026-12-13-unslop/antes.tar` (15 archivos, 600). (b) `ataques.js` no se corrió: no cambió nada de `app/`. (c) El usuario actualiza su Necutla normal (3.0.1) desde el aviso de versión nueva. (d) Sugerencias que no entraron: Promociones vacía como tarjeta (el usuario dijo que no), foto del hero de Unsplash, el parallax del hero (excepción del 2026-11-07, no se preguntó), el recuadro de aviso con borde izquierdo del carrito y el "+" amarillo en cada tarjeta de la app. (e) En vivo, la portada a 1280 da un CLS de 0.042 en la primera visita (aviso de cookies, el pendiente que ya existía).
 
 **Pruebas en el celular del usuario (2026-11-29, pedida por el usuario):** la app de prueba (`com.yancore.necutla.debug`) se instala al empezar cada prueba y se desinstala al terminar; la app normal no se toca. Por USB: `./gradlew -PsitioDebug=http://127.0.0.1:8081 assembleDebug` y `adb reverse tcp:8081 tcp:8081`; al final, `adb uninstall com.yancore.necutla.debug`, `adb reverse --remove tcp:8081` y la letra en 1.0.
 
@@ -173,6 +176,24 @@ Cómo se usa:
 
 ## Cambios hechos
 
+### 2026-12-14: unslop probado y subido a IONOS con la app 3.1.0 (prompts 8 y 9)
+- Teléfono del usuario (debug contra el XAMPP, sin sesión): bienvenida, Inicio, ficha, Carrito, Tiendas, Buscar y Mi cuenta al 100 % y Inicio y Carrito al 200 %. Se corrigió un punto final que quedaba en el carrito (`CarritoP.kt`). Al final: debug desinstalada, `adb reverse` quitado y letra en 1.0; la app normal no se tocó.
+- App 3.1.0 (`versionCode` 19): firma igual (`4138b77b…7c167d`), 3 016 878 bytes, SHA-256 `d49c2cc3…0c768a61`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.1.0.apk` y en `public/app/` con `version.json`. Commit solo local.
+- IONOS (lo pidió el usuario): los 15 archivos eran iguales al commit `63affe2`; respaldo, subida e idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.1.0 y el APK con el mismo SHA-256, sin `price-placa` ni `revelar` en `style.css`, sin la franja en la portada, y 10 páginas sin scroll horizontal con el logo completo a 360.
+- Commit y push de la web.
+
+### 2026-12-14: unslop en la web y la app 3.1.0, solo en local (plan `2026-12-13-unslop-diseno-sin-cara-de-ia.md`, prompts 1 a 7)
+- Prompt 2: auditoría en `plans/auditorias/2026-12-13-unslop.md` (nivel "poca IA") y página privada con el antes y después: https://claude.ai/artifact/NbiPGccgD4hR3a9sNmgcyJ. Decisiones del usuario: precio sin píldora amarilla, quitar las entradas al bajar y las tarjetas que suben, quitar la franja de 4 tarjetas, títulos 700 y 600; Promociones vacía se queda.
+- Prompt 3: con permiso del usuario, `plans/CLAUDE.md` (Tipografía) dice ahora títulos `wdth 125` / 700 y h2 `wdth 112` / 600. Solo cambió esa línea.
+- Web (`public/style.css`, `public/js/comun.js`, `carrito.js`, `portada.js`, `index.html`, `cuenta.html`, `carrito.html`, `producto.html`, `tienda.html`, `promociones.html`, `404.html`, `privacidad.html`, `terminos.html`): precio en texto tinta; sin `.revelar`, sin tarjeta que sube, sin zoom ni botón que sube (solo cambian color y borde; se fue `--sombra-1`); pesos 800→700 y 700→600 (Necutools sin tocar); 95 espacios a la escala de 4 y tokens `--e-1` a `--e-12`; sin la franja `.beneficios` (WhatsApp y pago pasan a la línea del hero); "Agotado" una sola vez; sin punto final en subtítulos de una frase; buscador "Busca playeras, cables…"; Mi cuenta alineada a la izquierda; sin hueco bajo el botón del hero cuando no hay controles; logo completo a 360; "Agregar al carrito" en un renglón y botón de la tarjeta a 44/48 px (estaba en 40); totales del carrito sin partirse; sin iconos en las pestañas de Conócenos.
+- Pruebas en local con Chrome sin ventana: 6 páginas a 1280 y 360 sin scroll horizontal, CLS de 0 a 0.001 y JS sin errores de sintaxis. Cliente temporal de las capturas borrado; quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
+- App (`Tema.kt`, `Comp.kt`, `Comunes.kt`, `Buscar.kt`, `CarritoP.kt`, `Tienda.kt`, `Inicio.kt`, `Producto.kt`, `CuentaP.kt`, `GuardadosP.kt`, `build.gradle.kts`): pesos 700/600, sin la opción de placa del precio, "Agotado" una vez en la ficha y en promociones, subtítulos y avisos cortos sin punto final; versión 3.1.0 (`versionCode` 19), compila. Sin probar en el teléfono.
+
+### 2026-12-13: plan para quitar la cara de IA con la skill unslop (sin cambios de código)
+- Reel Dg5Tt8hOOhC (@lumiereautomata): la skill es `heydamir/unslop`, commit `896748a`, CC BY 4.0. Se leyeron `SKILL.md`, `signs.md` y `tokens.md` sin instalar nada; el reel se leyó con Chrome porque Instagram limitó la lectura sin cuenta.
+- Decisiones del usuario: instalarla fuera de git en Necutla, NecutlaMovil y Tlapi; lo que choque con `plans/CLAUDE.md` se le propone con antes y después y solo entra lo que apruebe; alcance web pública y app (Necutools fuera).
+- Plan y 9 prompts en `plans/planes/` y `plans/prompts/2026-12-13-unslop-diseno-sin-cara-de-ia.md`.
+
 ### 2026-12-13: la nota del pedido es para el cliente y app 3.0.1 (plan `2026-12-13-nota-del-pedido-para-el-cliente.md`, subido a IONOS)
 - Decisión del usuario: la nota que deja la tienda en un pedido es para el cliente y se ve en Mis pedidos.
 - `app/clientes.php` (Mis pedidos devuelve `nota`), `public/js/cuenta.js` y `public/style.css` (`.mis-pedidos-nota`: "Nota de la tienda: …", escapada), `public/js/necutools.js` y `NtPedidos.kt` (el texto ya dice que el cliente la ve), `CuentaP.kt` (la app la muestra, también en los cancelados) y `scripts/seguridad/ataques.js` (la prueba `MPD` exige que el cliente vea su nota y no la de otro).
@@ -197,26 +218,6 @@ Cómo se usa:
 - **Web:** `public/carrito.html` y `public/js/carrito.js` (carrito sin sesión con aviso y botón "Entrar y enviar a <tienda>" que regresa al carrito), `public/js/portada.js` (`FOTO_PARECIDA`: Dulcería usa la foto de Dulces) y `app/clientes.php` (Mis pedidos da el slug, los números de WhatsApp y el id de cada línea; sin la nota, ver pendiente).
 - Pruebas: `ataques.js` 357 de 357 en local (una primera vuelta falló en `MPD` porque Mis pedidos daba la nota: se quitó). Chrome sin ventana en local, con y sin sesión, a 1280 y 360. Datos temporales borrados (clientes, dueño, pedidos, color de prueba y los de `ataques.js` por `creado_en`); quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
 - IONOS (lo pidió el usuario en su encargo): los 6 archivos eran iguales a `d4254e3`; respaldo y subida idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.0.0 con el mismo SHA-256 del APK, Mis pedidos sin sesión da 401, y Chrome 22 de 22 (carrito sin sesión a 1280 y 360 con aviso, botón y enlace correctos; 10 páginas a 360 sin errores ni scroll horizontal).
-
-### 2026-12-12: skills de Android instaladas y propuesta de rediseño de la app (plan `2026-12-12-rediseno-app-movil.md`, sin cambios de código)
-- Pedido del usuario: instalar 7 repositorios de skills y MCP (UI/UX móvil, Android y Compose, arquitectura, rendimiento de Compose, MCP de skills de Android, revisión de código y Play Store, `mobile-mcp`) en Necutla y en Tlapi, usarlos para recomendar diseños y dejar un plan con prompts. Detalle de la instalación en el pendiente "Skills de Android y rediseño de la app".
-- Antes de instalar se leyeron los scripts y paquetes: solo usan adb o leen archivos locales; `mobile-mcp` manda estadísticas de uso (se apagaron).
-- Revisión de la app en el teléfono del usuario (capturas de Inicio, Tiendas, Promociones, Carrito, Mi cuenta, una tienda y un producto) con las checklists de `mobile-app-ui-design`, `android-ux`, `android-accessibility` y rendimiento.
-- Propuesta en una página privada con el sistema de diseño "Necutla tienda": https://claude.ai/artifact/UiaykZQyTvKGTJ6fx7CuhA (resumen, capturas de hoy, Inicio, Tienda, Producto, Carrito, Primer uso, Buscar, Mis pedidos y la barra de abajo). Fotos de 6 productos públicos de necutla.com subidas a la página.
-- Plan y prompts (10) en `plans/planes/` y `plans/prompts/2026-12-12-rediseno-app-movil.md`.
-
-### 2026-12-12: app 2.10.0 probada en el teléfono del usuario
-- Debug (`com.yancore.necutla.debug`) contra el XAMPP local por `adb reverse`, con un cliente y un dueño temporales; "sin red" = quitar el `adb reverse`.
-- Cliente: desactivar avisos con red borra el destino en el servidor; sin red avisa "No se pudieron desactivar los avisos…" y siguen activos. Cerrar sesión sin red avisa "No se pudo cerrar la sesión…" y no saca; con red borra la sesión y el destino.
-- Necutools: "Copiar la clave" se pega al instante y a los 70 s el portapapeles ya está vacío; "Abrir en mi app de autenticación" abre Google Authenticator (se tocó "No": no se agregó el token de prueba). Cerrar sesión sin red y con red, igual que el cliente.
-- Al terminar: debug desinstalada, `adb reverse` quitado, letra en 1.0; la app normal (2.9.1) no se tocó. En la base local se borraron el cliente y el dueño temporales con su código, bitácora, sesiones y destinos, y `limites`. Quedan 31 clientes, 28 admins y 62 productos.
-
-### 2026-12-12: auditoría de seguridad con la skill de Cloudflare, subida a IONOS con la app 2.10.0 (plan `2026-12-09-auditoria-de-seguridad-cloudflare.md`)
-- Reel DgtRDaWRGrj: `cloudflare/security-audit-skill` (commit `b76cf16`) en `~/.claude/skills/security-audit`; Node 22 instalado por el usuario. Modelos de amenazas en `.security/threat-model.md` (web y app). Informes crudos en `~/auditorias-seguridad/` (scripts `corrida.sh`, `pasadas.sh` e `incremental.sh`).
-- Web: 2 auditorías completas unidas (40 hallazgos, 5 medios y 35 bajos, ninguno crítico ni alto), 2 revisiones del diff y 1 auditoría incremental. Arreglos en `app/` (`auth.php`, `clientes.php`, `codigos.php`, `intentos.php`, `seguridad.php`, `sesiones.php`, `notificaciones.php`, `pedidos.php`, `resenas.php`, `admin.php`, `api.php`, `correo.php`, `imagenes.php`, `groserias.php`, `totp.php`, `arranque.php`), `public/js/` (`comun.js`, `cuenta.js`, `necutools.js`, `carrito.js`, `permisos.js`), `scripts/crear-vapid.php`, `.gitignore` (`app/.cache/`) y `db/mariadb/schema.sql` (sección del 2026-12-09). Resumen en `plans/auditorias/2026-12-09-auditoria-cloudflare.md`.
-- Pruebas: 7 `CFA` nuevas en `ataques.js` (357); 357 de 357 en las corridas finales en local (una vuelta falló por una medición de tiempo con ruido). Recorrido sin ventana a 1280 y 360 (páginas, los 10 paneles de Necutools con el dueño local, Mi cuenta con un cliente temporal, salir sin red). Datos de prueba borrados por `creado_en`: quedan 62 productos y 31 clientes.
-- App 2.10.0 (`versionCode` 16), **sin probar** por decisión del usuario: 2 auditorías completas y sus arreglos (`AvisosPush.kt`, `Formato.kt`, `CuentaP.kt`, `Necutools.kt`, `NtMas.kt`, `AvisosUi.kt`, `Actualizador.kt`, `Red.kt`, `AndroidManifest.xml`). Firma igual (`41:38:B7…7C:16:7D`), 3 000 494 bytes, SHA-256 `991eaf70…01db2c3d`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-2.10.0.apk` y en `public/app/` con `version.json`.
-- IONOS (con permiso del usuario): los 23 archivos eran iguales a `cf7b981`. Respaldo en `~/necutla/respaldos/2026-12-09-auditoria/` (`antes.tar` y `antes.sql`, 600). Cambios de base corridos antes del código, con conteos iguales. Subidos e idénticos. En vivo: rutas en 200, `version.json` 2.10.0 con el mismo SHA-256, rechazos correctos (401, 400, 403, 404) y 16 de 16 páginas sin errores ni scroll horizontal.
 
 ---
 
