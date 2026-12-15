@@ -240,7 +240,7 @@ function etiquetas_og(array $og, string $ruta): string
     return implode("\n  ", $lineas);
 }
 
-// Si la tienda o el producto no existe, la página sale con la vista previa general, noindex y estado 404.
+// Si la tienda o el producto no existe, sale pagina_no_existe(): 404, noindex y sin medir la visita.
 // Si la base no responde, con la vista previa general y 200 (no se sabe si existe).
 function og_sin_fallar(callable $fn): array
 {
@@ -425,6 +425,7 @@ function pagina_publica(string $ruta): ?Respuesta
     } else {
         return null;
     }
+    if (!empty($og['no_existe'])) return pagina_no_existe($archivo === 'tienda.html' ? 'tienda' : 'producto');
     $html = file_get_contents(RAIZ . "/public/$archivo");
     // La dirección canónica de la portada es "/" (no "/index.html")
     $etiquetas = etiquetas_og($og, $archivo === 'index.html' ? '/' : (rtrim($ruta, '/') ?: '/'));
@@ -465,7 +466,25 @@ function pagina_publica(string $ruta): ?Respuesta
     $html = con_web_analytics($html);
     $html = con_tag_manager($html, $archivo);
     // Se revalida siempre y, como puede llevar el nombre del cliente, solo se guarda en su navegador
+    return binaria($html, 'text/html; charset=utf-8', ['Cache-Control' => 'private, no-cache']);
+}
+
+// Tienda o producto borrado, oculto o que nunca existió (plan 2026-12-14-direcciones-de-tiendas-borradas): sale 404.html
+// con su mensaje, nunca la plantilla de tienda o de producto, y con estado 404 y noindex. No lleva Web Analytics ni Tag
+// Manager: una dirección vieja no debe contarse como página visitada. El mensaje es el mismo en los tres casos, para no
+// decir qué hay oculto.
+function pagina_no_existe(string $que): Respuesta
+{
+    [$titulo, $texto] = $que === 'tienda'
+        ? ['Esta tienda no está en Necutla', 'La quitaron, está oculta o la dirección está mal escrita. Las tiendas abiertas están en la portada.']
+        : ['Este producto no está en Necutla', 'Lo quitaron, está oculto o la dirección está mal escrita. Los productos disponibles están en las tiendas de la portada.'];
+    $html = file_get_contents(RAIZ . '/public/404.html');
+    $html = str_replace(
+        ['<title>Página no encontrada | Necutla</title>', '<h1>No encontramos esta página</h1>'],
+        ["<title>$titulo | Necutla</title>", "<h1>$titulo</h1>"], $html);
+    $html = preg_replace('#(<div class="page-head">.*?<p>).*?(</p>)#s', '${1}' . $texto . '${2}', $html, 1);
+    $html = con_nombre_cuenta(con_departamentos($html));
     $respuesta = binaria($html, 'text/html; charset=utf-8', ['Cache-Control' => 'private, no-cache']);
-    if (!empty($og['no_existe'])) $respuesta->status = 404; // la página se ve igual ("no encontrada"), pero no cuenta como página
+    $respuesta->status = 404;
     return $respuesta;
 }

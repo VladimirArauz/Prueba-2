@@ -10,7 +10,7 @@ Cómo se usa:
 - **Archivo** (`plans/memoria/AAAA-MM.md`): los "Cambios hechos" de meses pasados, sin cambiar el texto. Esos archivos
   **no se cargan al inicio**; se leen o se editan solo cuando hace falta. Al empezar un mes nuevo, las entradas del
   mes anterior se pasan a su archivo. Si este archivo pasa de unos 60 000 caracteres, se archiva antes.
-- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, y las del 12, archivadas por tamaño el 2026-12-14).
+- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, y las del 12 y 13, archivadas por tamaño el 2026-12-14).
 
 ---
 
@@ -72,10 +72,15 @@ Cómo se usa:
 | `2026-12-12-rediseno-app-movil.md` | Aplicado (prompts 1 a 10): app 3.0.0 y carrito sin sesión en la web, subidos a IONOS (2026-12-13), con commit y push de la web. Falta que el usuario actualice su app normal desde el aviso | 2026-12-12 |
 | `2026-12-13-nota-del-pedido-para-el-cliente.md` | Aplicado, subido a IONOS con la app 3.0.1 y con commit y push (2026-12-13) | 2026-12-13 |
 | `2026-12-13-unslop-diseno-sin-cara-de-ia.md` | Aplicado (prompts 1 a 9): web y app 3.1.0 probadas, subidas a IONOS (2026-12-14), con commit y push de la web | 2026-12-13 |
+| `2026-12-14-direcciones-de-tiendas-borradas.md` | Aplicado y subido a IONOS (2026-12-15), con commit y push | 2026-12-14 |
 
 ---
 
 ## Pendientes
+
+**Regla de trabajo vigente (2026-12-14, pedida por el usuario): nada apagado se alcanza.** Una tienda, producto, servicio, color, foto, promoción o sección oculta, borrada o inactiva no se abre por ningún camino: dirección vieja o guardada, API, foto, vista previa, búsqueda, listas, carrito, pedido, sitemap ni app. Todo plan nuevo que agregue una página, ruta o sección debe decir qué pasa cuando eso se apaga o se borra (404 con `noindex`, sin la plantilla, sin medir la visita y sin decir qué hay oculto) y agregar su caso a las pruebas "APA" de `ataques.js`.
+
+**Direcciones de tiendas borradas (2026-12-15, subido):** (a) Respaldo en IONOS: `~/necutla/respaldos/2026-12-14-tiendas-borradas/antes.tar` (2 archivos, 600). (b) Analytics y Search Console no se pudieron revisar: la extensión de Claude en Brave tiene bloqueado `analytics.google.com` y `google.com`; el usuario los permite en la extensión si quiere que se revisen. (c) Las visitas a `/t/goat-brothers` de antes seguirán en el historial de Analytics: no se borran solas.
 
 **Unslop y app 3.1.0 (2026-12-14, subido):** (a) Respaldo en IONOS: `~/necutla/respaldos/2026-12-13-unslop/antes.tar` (15 archivos, 600). (b) `ataques.js` no se corrió: no cambió nada de `app/`. (c) El usuario actualiza su Necutla normal (3.0.1) desde el aviso de versión nueva. (d) Sugerencias que no entraron: Promociones vacía como tarjeta (el usuario dijo que no), foto del hero de Unsplash, el parallax del hero (excepción del 2026-11-07, no se preguntó), el recuadro de aviso con borde izquierdo del carrito y el "+" amarillo en cada tarjeta de la app. (e) En vivo, la portada a 1280 da un CLS de 0.042 en la primera visita (aviso de cookies, el pendiente que ya existía).
 
@@ -176,6 +181,12 @@ Cómo se usa:
 
 ## Cambios hechos
 
+### 2026-12-14: las direcciones de tiendas y productos borrados u ocultos ya no abren la plantilla (subido a IONOS el 2026-12-15, plan `2026-12-14-direcciones-de-tiendas-borradas.md`)
+- Aviso del usuario: alguien "entró" a Goat Brothers. Esa tienda se borró el 2026-11-28 y sus datos no se alcanzan; su dirección daba 404, pero con la página de tienda vacía y contando la visita. No se confirmó qué vio la persona.
+- `app/paginas.php` (`pagina_no_existe()`), `public/404.html` (la barra lateral marcaba "Promociones") y `scripts/seguridad/ataques.js` (6 pruebas "APA").
+- Pruebas: `ataques.js` 363 de 363 en local y sus datos borrados (quedan 31 clientes, 28 admins, 62 productos y 27 pedidos); Chrome a 1280 y 360 sin scroll horizontal ni errores. La app no cambia: ya avisa "no encontrado" y quita de Guardados lo que da 404 (revisado en el código, sin probar en el teléfono).
+- IONOS (con permiso del usuario): los 2 archivos eran iguales a `afa1a69`; respaldo, subida e idénticos por SHA-256. En vivo: `/t/goat-brothers`, `/t/goatbrother`, `/t/ropa`, `/p/1` y `/p/999999` dan 404 con la página nueva, `noindex` y sin medición; la portada, las 4 tiendas y los 21 productos (44 a 64) en 200. Una petición a `/p/44` no respondió en 25 s y las 5 siguientes sí (0.3 s): el mismo corte aislado que ya se había visto el 2026-11-08.
+
 ### 2026-12-14: unslop probado y subido a IONOS con la app 3.1.0 (prompts 8 y 9)
 - Teléfono del usuario (debug contra el XAMPP, sin sesión): bienvenida, Inicio, ficha, Carrito, Tiendas, Buscar y Mi cuenta al 100 % y Inicio y Carrito al 200 %. Se corrigió un punto final que quedaba en el carrito (`CarritoP.kt`). Al final: debug desinstalada, `adb reverse` quitado y letra en 1.0; la app normal no se tocó.
 - App 3.1.0 (`versionCode` 19): firma igual (`4138b77b…7c167d`), 3 016 878 bytes, SHA-256 `d49c2cc3…0c768a61`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.1.0.apk` y en `public/app/` con `version.json`. Commit solo local.
@@ -188,36 +199,6 @@ Cómo se usa:
 - Web (`public/style.css`, `public/js/comun.js`, `carrito.js`, `portada.js`, `index.html`, `cuenta.html`, `carrito.html`, `producto.html`, `tienda.html`, `promociones.html`, `404.html`, `privacidad.html`, `terminos.html`): precio en texto tinta; sin `.revelar`, sin tarjeta que sube, sin zoom ni botón que sube (solo cambian color y borde; se fue `--sombra-1`); pesos 800→700 y 700→600 (Necutools sin tocar); 95 espacios a la escala de 4 y tokens `--e-1` a `--e-12`; sin la franja `.beneficios` (WhatsApp y pago pasan a la línea del hero); "Agotado" una sola vez; sin punto final en subtítulos de una frase; buscador "Busca playeras, cables…"; Mi cuenta alineada a la izquierda; sin hueco bajo el botón del hero cuando no hay controles; logo completo a 360; "Agregar al carrito" en un renglón y botón de la tarjeta a 44/48 px (estaba en 40); totales del carrito sin partirse; sin iconos en las pestañas de Conócenos.
 - Pruebas en local con Chrome sin ventana: 6 páginas a 1280 y 360 sin scroll horizontal, CLS de 0 a 0.001 y JS sin errores de sintaxis. Cliente temporal de las capturas borrado; quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
 - App (`Tema.kt`, `Comp.kt`, `Comunes.kt`, `Buscar.kt`, `CarritoP.kt`, `Tienda.kt`, `Inicio.kt`, `Producto.kt`, `CuentaP.kt`, `GuardadosP.kt`, `build.gradle.kts`): pesos 700/600, sin la opción de placa del precio, "Agotado" una vez en la ficha y en promociones, subtítulos y avisos cortos sin punto final; versión 3.1.0 (`versionCode` 19), compila. Sin probar en el teléfono.
-
-### 2026-12-13: plan para quitar la cara de IA con la skill unslop (sin cambios de código)
-- Reel Dg5Tt8hOOhC (@lumiereautomata): la skill es `heydamir/unslop`, commit `896748a`, CC BY 4.0. Se leyeron `SKILL.md`, `signs.md` y `tokens.md` sin instalar nada; el reel se leyó con Chrome porque Instagram limitó la lectura sin cuenta.
-- Decisiones del usuario: instalarla fuera de git en Necutla, NecutlaMovil y Tlapi; lo que choque con `plans/CLAUDE.md` se le propone con antes y después y solo entra lo que apruebe; alcance web pública y app (Necutools fuera).
-- Plan y 9 prompts en `plans/planes/` y `plans/prompts/2026-12-13-unslop-diseno-sin-cara-de-ia.md`.
-
-### 2026-12-13: la nota del pedido es para el cliente y app 3.0.1 (plan `2026-12-13-nota-del-pedido-para-el-cliente.md`, subido a IONOS)
-- Decisión del usuario: la nota que deja la tienda en un pedido es para el cliente y se ve en Mis pedidos.
-- `app/clientes.php` (Mis pedidos devuelve `nota`), `public/js/cuenta.js` y `public/style.css` (`.mis-pedidos-nota`: "Nota de la tienda: …", escapada), `public/js/necutools.js` y `NtPedidos.kt` (el texto ya dice que el cliente la ve), `CuentaP.kt` (la app la muestra, también en los cancelados) y `scripts/seguridad/ataques.js` (la prueba `MPD` exige que el cliente vea su nota y no la de otro).
-- Pruebas: `ataques.js` 357 de 357 en local y datos borrados; Chrome con un cliente temporal a 1280 y 360, 7 de 7 (la nota se ve, va escapada, cabe y no hay errores). En el teléfono no se reinstaló: el Xiaomi pidió confirmar la instalación por USB y nadie la aprobó; la vista de la nota es la misma que se probó en el teléfono con la 3.0.0. Cliente temporal borrado; quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
-- App 3.0.1 (`versionCode` 18): firma igual, 3 016 878 bytes, SHA-256 `95384302…b85a0cb0`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.0.1.apk` y en `public/app/` con `version.json`.
-- IONOS (con permiso del usuario): los 6 archivos eran iguales a `6245a63`. Respaldo en `~/necutla/respaldos/2026-12-13-nota-pedido/antes.tar` (6 archivos, 600). Subidos e idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.0.1 y el APK bajado completo con el mismo SHA-256, Mis pedidos sin sesión da 401 y `necutools.js` ya trae el texto nuevo.
-- Commit y push de la web; la app, commit solo local (su repositorio no tiene remoto).
-
-### 2026-12-13: rediseño de la app, app 3.0.0 y carrito sin sesión en la web, subidos a IONOS (plan `2026-12-12-rediseno-app-movil.md`)
-- **App 3.0.0** (`versionCode` 17; 19 archivos de NecutlaMovil y `ui/pantallas/GuardadosP.kt` nuevo):
-  - Barra de abajo con 5 pestañas y etiquetas siempre visibles (Inicio, Tiendas, Buscar, Carrito, Cuenta), con Archivo normal (adiós al `wdth` 66). Contenido limitado a 840 dp en tableta.
-  - Tarjeta de producto compacta: foto 1:1 con la etiqueta de la categoría (o de la tienda), nombre en 2 renglones, estrellas, precio sin "MXN" y botón de agregar (paleta si tiene colores, deshabilitado si está agotado).
-  - Inicio nuevo (barra azul con buscador y tiendas, "Así se pide" que se cierra, promociones, ofertas, rejilla, lista de tiendas con foto, opiniones y preguntas); Tienda con encabezado azul y filtros fijos; Producto con carrusel de orilla a orilla, guardar, compartir y barra de compra con cantidad.
-  - Carrito sin sesión: se arma y muestra precios; el botón "Entrar y enviar a <tienda>" lleva a Mi cuenta y regresa al carrito.
-  - Primer uso: pantalla de bienvenida y, tras el primer pedido, una hoja para activar los avisos (reemplaza la hoja de permisos al abrir).
-  - Buscar con búsquedas recientes, tiendas y "Lo que más buscan"; Guardados en Mi cuenta (en el teléfono, hasta 200); compartir producto.
-  - Mis pedidos con línea de tiempo (en proceso, confirmado, pagado), WhatsApp de la tienda y "Pedir de nuevo" (revisa que sigan disponibles).
-  - Plurales correctos ("1 pieza"), arreglos de letra al 200 % (total y subtotal debajo, carrito sin partir letra por letra), el color ya no sale dos veces en Mis pedidos y la pestaña Inicio ya sale de una ficha.
-  - Revisión con las skills en `plans/auditorias/2026-12-12-revision-app-rediseno.md`: Compose (320 de 472 funciones saltables, strong skipping), R8 ya correcto, accesibilidad y seguridad de lo nuevo.
-  - **Probada en el teléfono del usuario** (debug contra el XAMPP, cliente y dueño temporales) al 100 % y 200 %, y en horizontal: bienvenida, Inicio, Tiendas, Tienda, Producto (cantidad, agregar, guardar, compartir, color agotado), carrito sin sesión, entrar y volver al carrito, enviar (pedido guardado, WhatsApp abierto, nada enviado), hoja de avisos, Mis pedidos en los 3 estados con "Pedir de nuevo", Buscar, Guardados y Necutools. Al final: debug desinstalada, `adb reverse` quitado, letra en 1.0; la app normal no se tocó.
-  - Firma igual (`41:38:B7…7C:16:7D`), 3 016 874 bytes, SHA-256 `15a0b0de…beaa34d3e`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.0.0.apk` y en `public/app/` con `version.json`. Commit solo local (el repositorio de la app no tiene remoto).
-- **Web:** `public/carrito.html` y `public/js/carrito.js` (carrito sin sesión con aviso y botón "Entrar y enviar a <tienda>" que regresa al carrito), `public/js/portada.js` (`FOTO_PARECIDA`: Dulcería usa la foto de Dulces) y `app/clientes.php` (Mis pedidos da el slug, los números de WhatsApp y el id de cada línea; sin la nota, ver pendiente).
-- Pruebas: `ataques.js` 357 de 357 en local (una primera vuelta falló en `MPD` porque Mis pedidos daba la nota: se quitó). Chrome sin ventana en local, con y sin sesión, a 1280 y 360. Datos temporales borrados (clientes, dueño, pedidos, color de prueba y los de `ataques.js` por `creado_en`); quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
-- IONOS (lo pidió el usuario en su encargo): los 6 archivos eran iguales a `d4254e3`; respaldo y subida idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.0.0 con el mismo SHA-256 del APK, Mis pedidos sin sesión da 401, y Chrome 22 de 22 (carrito sin sesión a 1280 y 360 con aviso, botón y enlace correctos; 10 páginas a 360 sin errores ni scroll horizontal).
 
 ---
 

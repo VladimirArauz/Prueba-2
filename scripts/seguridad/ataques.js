@@ -1498,6 +1498,72 @@ async function main() {
     });
   }
 
+  // ---------- Nada oculto ni borrado se alcanza (plan 2026-12-14-direcciones-de-tiendas-borradas) ----------
+  {
+    const nombre = `Tienda apagada ${SUFIJO}`;
+    const datos = { nombre, descripcion: "Prueba de tienda apagada", visible: true, imagen: dataUrl("image/png", PNG_1x1) };
+    const nueva = await pedir("POST", "/api/admin/tiendas", { sesion: dueno, body: datos });
+    const T = nueva.json || {};
+    const articulo = `Articulo apagado ${SUFIJO}`;
+    const pid = await ctx.producto(T, { nombre: articulo, imagen: dataUrl("image/png", PNG_1x1) });
+    const color = await pedir("POST", `/api/admin/productos/${pid}/colores`, { sesion: dueno, body: { nombre: "Rojo", hex: "#112233", stock: 5, imagen: dataUrl("image/png", PNG_1x1) } });
+    const directas = [`/t/${T.slug}`, `/p/${pid}`, `/api/stands/${T.slug}`, `/api/stands/${T.id}/portada`, `/api/stands/${T.id}/vista`,
+      `/api/productos/${pid}`, `/api/productos/${pid}/imagen`, `/api/productos/${pid}/resenas`, `/api/colores/${color.json?.id}/imagen`];
+    const listas = ["/", "/api/stands", "/api/hoy", "/api/vitrina", "/api/promociones", "/api/portada/resumen", "/api/portada/productos",
+      `/api/buscar?q=${encodeURIComponent(articulo)}`];
+    // Devuelve lo que todavía se alcanza; el sitemap va aparte porque se guarda una hora
+    const alcanzables = async () => {
+      const malos = [];
+      for (const ruta of directas) { const r = await pedir("GET", ruta); if (r.status !== 404) malos.push(`${ruta} ${r.status}`); }
+      for (const ruta of listas) {
+        const r = await pedir("GET", ruta);
+        if (r.status !== 200 || r.texto.includes(nombre) || r.texto.includes(articulo) || r.texto.includes(`/t/${T.slug}`)) malos.push(`${ruta} ${r.status}`);
+      }
+      const carrito = await pedir("POST", "/api/carrito/precios", { body: { items: [{ tipo: "producto", id: pid, cantidad: 1 }] } });
+      if (carrito.texto.includes(articulo)) malos.push("carrito");
+      return malos;
+    };
+    const paginaLimpia = r => r.status === 404 && /no está en Necutla<\/h1>/.test(r.texto) && /name="robots" content="noindex"/.test(r.texto)
+      && !/id="store-title"|id="producto-nombre"|cloudflareinsights|etiquetas\.js|property="og:url"|rel="canonical"/.test(r.texto)
+      && !r.texto.includes(nombre) && !r.texto.includes(articulo);
+
+    await prueba("APA", "con la tienda visible, sus direcciones sí abren (control de la prueba)", async () => {
+      const malos = [];
+      for (const ruta of directas) { const r = await pedir("GET", ruta); if (r.status !== 200) malos.push(`${ruta} ${r.status}`); }
+      const busca = await pedir("GET", listas[listas.length - 1]);
+      const tiendas = await pedir("GET", "/api/stands");
+      return espera(nueva.status === 201 && !malos.length && busca.texto.includes(articulo) && tiendas.texto.includes(nombre), malos.join(", ") || `busca ${busca.status}`);
+    });
+    await pedir("PUT", `/api/admin/tiendas/${T.id}`, { sesion: dueno, body: { ...datos, imagen: undefined, slug: T.slug, visible: false } });
+    await prueba("APA", "tienda oculta: nada suyo se alcanza (página, API, fotos, listas, búsqueda, carrito)", async () => {
+      const malos = await alcanzables();
+      return espera(!malos.length, malos.join(", "));
+    });
+    await prueba("APA", "tienda y producto ocultos: sale la página de no está, sin la plantilla, sin medir y sin decir qué hay", async () => {
+      const [t, p] = [await pedir("GET", `/t/${T.slug}`), await pedir("GET", `/p/${pid}`)];
+      return espera(paginaLimpia(t) && paginaLimpia(p), `${t.status} ${p.status}`);
+    });
+    await prueba("APA", "tienda oculta: no se le puede pedir", async () => {
+      const r = await pedir("POST", "/api/pedidos", { body: { items: [{ tipo: "producto", id: pid, cantidad: 1 }] } });
+      return espera(r.status >= 400 && r.status < 500 && !r.texto.includes(articulo), `${r.status} ${r.texto.slice(0, 120)}`);
+    });
+    const borrado = await pedir("DELETE", `/api/admin/productos/${pid}`, { sesion: dueno });
+    const borrada = await pedir("DELETE", `/api/admin/tiendas/${T.id}`, { sesion: dueno });
+    await prueba("APA", "tienda borrada: nada suyo se alcanza y sale la página de no está", async () => {
+      const malos = await alcanzables();
+      const [t, p] = [await pedir("GET", `/t/${T.slug}`), await pedir("GET", `/p/${pid}`)];
+      return espera(borrado.status === 204 && borrada.status === 204 && !malos.length && paginaLimpia(t) && paginaLimpia(p),
+        `${borrado.status} ${borrada.status} ${malos.join(", ")}`);
+    });
+    await prueba("APA", "el mapa del sitio solo lleva direcciones que abren", async () => {
+      const r = await pedir("GET", "/sitemap.xml");
+      const rutas = [...r.texto.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+      const malas = [];
+      for (const ruta of rutas) { const x = await pedir("GET", ruta); if (x.status !== 200) malas.push(`${ruta} ${x.status}`); }
+      return espera(r.status === 200 && rutas.length > 0 && !malas.length && !rutas.includes(`/t/${T.slug}`), malas.join(", ") || r.status);
+    });
+  }
+
   // ---------- Errores sin detalles ----------
   await prueba("—", "404 de la API sin detalles internos", async () => {
     const r = await pedir("GET", "/api/no-existe");
