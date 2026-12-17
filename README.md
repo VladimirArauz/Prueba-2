@@ -438,7 +438,7 @@ Cómo se publica una versión nueva:
    `JAVA_HOME=/opt/android-studio/jbr ./gradlew assembleRelease`.
 3. Revisa la firma: `apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk`
    (la huella SHA-256 debe ser la de `public/.well-known/assetlinks.json`).
-4. Copia el APK a `~/Escritorio/Versiones Necutla Movil/Android/Necutla-X.Y.Z.apk` (sin borrar las anteriores)
+4. Copia el APK a `~/Escritorio/Aplicaciones Móviles/Necutla/Android/Necutla-X.Y.Z.apk` (sin borrar las anteriores)
    y a `public/app/necutla-android.apk` (nombre fijo: el botón siempre baja ese).
 5. Actualiza `public/app/version.json` (`version`, `versionCode`, `tamano` en bytes, `sha256`, `fecha`,
    `minimo_android`). La app lo lee al abrir y, si `versionCode` es mayor que el suyo, ofrece descargar la nueva.
