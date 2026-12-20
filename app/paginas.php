@@ -1,7 +1,7 @@
 <?php
 /**
  * Páginas públicas con la vista previa del enlace (Open Graph) que muestran WhatsApp y las redes.
- * public/.htaccess manda aquí la portada, carrito, promociones, cuenta, /t/<slug> y /p/<id>: se lee el HTML de
+ * public/.htaccess manda aquí la portada, carrito, promociones, paquetes, cuenta, /t/<slug> y /p/<id>: se lee el HTML de
  * public/ y se cambia el bloque <!--og:inicio-->…<!--og:fin--> por las etiquetas de esa página.
  * Plan: plans/planes/2026-10-29-reels-esqueletos-botones-open-graph.md
  * Desde el plan 2026-10-31-seo-iconos-contenido-y-legal también pone el <title>, la descripción, la dirección
@@ -10,7 +10,7 @@
 
 const PAGINAS_FIJAS = [
     '/' => 'index.html', '/index.html' => 'index.html', '/carrito.html' => 'carrito.html',
-    '/promociones.html' => 'promociones.html', '/cuenta.html' => 'cuenta.html',
+    '/promociones.html' => 'promociones.html', '/paquetes.html' => 'paquetes.html', '/cuenta.html' => 'cuenta.html',
     '/privacidad.html' => 'privacidad.html', '/terminos.html' => 'terminos.html',
 ];
 
@@ -296,6 +296,7 @@ function con_departamentos(string $html, string $actual = ''): string
     $filas = implode('', array_map(fn($t) => '<li><a href="/t/' . $e($t['slug']) . '"' . ($t['slug'] === $actual ? ' aria-current="page"' : '') . '>'
         . $icono($t['icono'] ?: 'store') . $e($t['nombre']) . '</a></li>', $tiendas));
     $filas .= '<li><a href="/promociones.html"' . ($actual === 'promociones' ? ' aria-current="page"' : '') . '>' . $icono('tag') . 'Promociones</a></li>';
+    $filas .= '<li><a href="/paquetes.html"' . ($actual === 'paquetes' ? ' aria-current="page"' : '') . '>' . $icono('package') . 'Paquetes</a></li>';
     return str_replace('<ul id="departamentos-lista"></ul>', '<ul id="departamentos-lista">' . $filas . '</ul>', $html);
 }
 
@@ -460,7 +461,7 @@ function pagina_publica(string $ruta): ?Respuesta
         $html = preg_replace_callback('#<h1 id="producto-nombre">.*?</h1>#s', fn() => '<h1 id="producto-nombre">' . $e($og['nombre_h1']) . '</h1>', $html, 1);
     }
     if ($archivo === 'index.html') $html = con_busqueda_url(con_tablero($html));
-    $html = con_departamentos($html, $archivo === 'tienda.html' ? $m[1] : ($archivo === 'promociones.html' ? 'promociones' : ''));
+    $html = con_departamentos($html, $archivo === 'tienda.html' ? $m[1] : (['promociones.html' => 'promociones', 'paquetes.html' => 'paquetes'][$archivo] ?? ''));
     if ($archivo === 'tienda.html' && !empty($og)) $html = con_encabezado_tienda($html, $m[1]);
     $html = con_nombre_cuenta($html);
     $html = con_web_analytics($html);

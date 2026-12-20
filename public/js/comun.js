@@ -131,7 +131,8 @@ function avisarError(message) {
 const INSIGNIAS_DIALOGO = { peligro: "triangle-alert", importante: "circle-alert", info: "info", nota: "pencil" };
 let colaDialogo = Promise.resolve();
 
-function abrirDialogo({ titulo, mensaje = "", aceptar, volver = "Volver", tipo = "importante", campo = null }) {
+// tres: true → devuelve "aceptar", "volver" o "cerrar" (Escape o clic en el fondo), para cuando "Volver" también hace algo
+function abrirDialogo({ titulo, mensaje = "", aceptar, volver = "Volver", tipo = "importante", campo = null, tres = false }) {
   const turno = colaDialogo.then(() => new Promise(resolver => {
     let dialogo = document.getElementById("app-dialogo");
     if (!dialogo) {
@@ -184,7 +185,7 @@ function abrirDialogo({ titulo, mensaje = "", aceptar, volver = "Volver", tipo =
       cerrar(event.submitter?.value === "aceptar" ? "aceptar" : "volver");
     });
     // Escape: el navegador lo cerraría de golpe (Chrome no siempre deja frenar "cancel", por eso también la tecla)
-    const alCancelar = event => { event.preventDefault(); cerrar("volver"); };
+    const alCancelar = event => { event.preventDefault(); cerrar("cerrar"); };
     form.addEventListener("keydown", event => { if (event.key === "Escape") alCancelar(event); });
     dialogo.addEventListener("cancel", alCancelar);
     const textarea = dialogo.querySelector("#dialogo-campo");
@@ -197,7 +198,7 @@ function abrirDialogo({ titulo, mensaje = "", aceptar, volver = "Volver", tipo =
       contar();
     }
     // Clic en el fondo (fuera de la tarjeta) = Volver
-    const alClicFondo = event => { if (event.target === dialogo) cerrar("volver"); };
+    const alClicFondo = event => { if (event.target === dialogo) cerrar("cerrar"); };
     dialogo.addEventListener("click", alClicFondo);
     const previo = document.activeElement;
     dialogo.addEventListener("close", () => {
@@ -206,6 +207,7 @@ function abrirDialogo({ titulo, mensaje = "", aceptar, volver = "Volver", tipo =
       dialogo.removeEventListener("cancel", alCancelar);
       if (previo && previo.isConnected) previo.focus();
       const ok = dialogo.returnValue === "aceptar";
+      if (tres) return resolver(ok || dialogo.returnValue === "volver" ? dialogo.returnValue : "cerrar");
       resolver(ok ? (textarea ? textarea.value : true) : (textarea ? null : false));
     }, { once: true });
     dialogo.returnValue = "";
@@ -265,15 +267,23 @@ function leerCarrito() {
     if (!Array.isArray(items)) return [];
     return items.filter(i => i && (i.tipo === "producto" || i.tipo === "paquete")
       && Number.isInteger(i.id) && Number.isInteger(i.cantidad) && i.cantidad > 0
-      && (i.color === undefined || Number.isInteger(i.color)));
+      && (i.color === undefined || Number.isInteger(i.color)) && (i.colores === undefined || coloresValidos(i.colores)));
   } catch (e) {
     return [];
   }
 }
 
-// Un mismo producto en dos colores son dos renglones del carrito
+// Colores elegidos en un paquete: {id del producto: id del color}
+function coloresValidos(colores) {
+  return Boolean(colores) && typeof colores === "object" && !Array.isArray(colores)
+    && Object.entries(colores).every(([producto, color]) => /^[1-9]\d{0,9}$/.test(producto) && Number.isInteger(color) && color > 0);
+}
+
+// Un mismo producto en dos colores son dos renglones del carrito, y un paquete en dos combinaciones también.
+// Es la misma clave que arma leer_carrito() en app/api.php (los ids salen ordenados). Sin comas: "quitar" las separa con una.
 function claveItem(i) {
-  return i.color ? `${i.tipo}-${i.id}-c${i.color}` : `${i.tipo}-${i.id}`;
+  const colores = i.colores ? Object.keys(i.colores).sort((a, b) => a - b).map(p => i.colores[p]) : [];
+  return `${i.tipo}-${i.id}${i.color ? `-c${i.color}` : ""}${colores.length ? `-k${colores.join(".")}` : ""}`;
 }
 
 // Las muestras de color llevan el color real del producto (dato del vendedor) en data-hex;
@@ -291,9 +301,10 @@ function guardarCarrito(items) {
   actualizarContador(true);
 }
 
-function agregarAlCarrito(tipo, id, nombre, color = null) {
+// colores: solo en los paquetes, {id del producto: id del color}
+function agregarAlCarrito(tipo, id, nombre, color = null, colores = null) {
   const items = leerCarrito();
-  const nuevo = color ? { tipo, id, color, cantidad: 1 } : { tipo, id, cantidad: 1 };
+  const nuevo = { tipo, id, ...(color ? { color } : {}), ...(colores && Object.keys(colores).length ? { colores } : {}), cantidad: 1 };
   const existente = items.find(i => claveItem(i) === claveItem(nuevo));
   if (existente) existente.cantidad = Math.min(MAX_CANTIDAD, existente.cantidad + 1);
   else items.push(nuevo);
@@ -939,27 +950,52 @@ function pintarEsqueletos(contenedor, n, tipo = "tarjeta", columnas = 1) {
   observador.observe(contenedor, { childList: true });
 }
 
-// ================= Promociones de temporada (paquetes) =================
-function tarjetaPromocion(promo) {
-  const vigencia = promo.inicio === promo.fin ? `Solo el ${fechaCorta(promo.fin)}` : `Hasta el ${fechaCorta(promo.fin)}`;
+// ================= Promociones de temporada y paquetes =================
+// Colores que elige el cliente en cada producto del paquete. Si solo hay uno que alcance, ya viene marcado.
+function coloresPaquete(promo, i) {
+  if (!i.colores || !i.colores.length) return "";
+  const grupo = `paquete-${Number(promo.id)}-${Number(i.producto_id)}`;
+  const libres = i.colores.filter(c => c.disponible);
   return `
-    <article class="letrero-item">
-      ${promo.imagen_url ? `<div class="letrero-img"><img src="${escapeHTML(promo.imagen_url)}" alt="${escapeHTML(promo.titulo)}" loading="lazy"></div>` : ""}
+    <fieldset class="paquete-colores" data-producto="${Number(i.producto_id)}" data-nombre="${escapeHTML(i.nombre)}">
+      <legend>Color de ${escapeHTML(i.nombre)}</legend>
+      <div class="color-opciones">
+        ${i.colores.map(c => `
+          <input type="radio" class="visually-hidden" id="${grupo}-${Number(c.id)}" name="${grupo}" value="${Number(c.id)}"${c.disponible ? "" : " disabled"}${libres.length === 1 && c.disponible ? " checked" : ""}>
+          <label class="color-opcion" for="${grupo}-${Number(c.id)}">
+            <span class="color-muestra" data-hex="${escapeHTML(c.hex)}"></span>
+            <span>${escapeHTML(c.nombre)}${c.disponible ? "" : `<span class="color-agotado"> · Agotado</span>`}</span>
+          </label>`).join("")}
+      </div>
+    </fieldset>`;
+}
+
+// Promoción de temporada (en el letrero azul, con fechas) o paquete (tarjeta blanca; las fechas son opcionales).
+// Quien la pinta llama después a pintarMuestras() para los colores.
+function tarjetaPromocion(promo) {
+  const esPaquete = promo.clase === "paquete";
+  const vigencia = !promo.fin ? "" : promo.inicio === promo.fin ? `Solo el ${fechaCorta(promo.fin)}` : `Hasta el ${fechaCorta(promo.fin)}`;
+  const boton = promo.agotado
+    ? `<button type="button" class="btn secondary" disabled>${icon("shopping-cart")}Paquete agotado</button>`
+    : `<button type="button" class="btn" data-action="agregar-paquete" data-id="${Number(promo.id)}" data-nombre="${escapeHTML(promo.titulo)}" data-precio="${Number(promo.precio)}">
+        ${icon("shopping-cart")}Agregar paquete al carrito
+      </button>`;
+  return `
+    <article class="${esPaquete ? "card paquete-card" : "letrero-item"}">
+      ${promo.imagen_url ? `<div class="${esPaquete ? "card-img-wrap" : "letrero-img"}"><img src="${escapeHTML(promo.imagen_url)}" alt="${escapeHTML(promo.titulo)}" loading="lazy"></div>` : ""}
       <h3>${escapeHTML(promo.titulo)}</h3>
       ${promo.descripcion ? `<p>${escapeHTML(promo.descripcion)}</p>` : ""}
-      <ul>
+      <ul${esPaquete ? ` class="paquete-lista"` : ""}>
         ${promo.incluye.map(i => `<li>${i.cantidad} × ${escapeHTML(i.nombre)} <span class="letrero-dates">(${escapeHTML(i.tienda)})</span></li>`).join("")}
       </ul>
+      ${promo.agotado ? "" : promo.incluye.map(i => coloresPaquete(promo, i)).join("")}
       <div class="price-row">
         <span class="price">${money(promo.precio)}</span>
         ${promo.precio_normal ? `<s class="price-old">${money(promo.precio_normal)}</s>` : ""}
       </div>
-      <div class="letrero-dates">${escapeHTML(vigencia)}</div>
-      ${promo.agotado
-        ? `<button type="button" class="btn secondary" disabled>${icon("shopping-cart")}Paquete agotado</button>`
-        : `<button type="button" class="btn" data-action="agregar" data-tipo="paquete" data-id="${Number(promo.id)}" data-nombre="${escapeHTML(promo.titulo)}" data-precio="${Number(promo.precio)}" data-tienda="Paquetes">
-        ${icon("shopping-cart")}Agregar paquete al carrito
-      </button>`}
+      ${vigencia ? `<div class="letrero-dates">${escapeHTML(vigencia)}</div>` : ""}
+      <p class="campo-estado paquete-estado" role="status"></p>
+      ${boton}
     </article>`;
 }
 
@@ -968,8 +1004,28 @@ const ACCIONES = {
   agregar: el => {
     const { tipo, id, nombre, precio, tienda } = el.dataset;
     agregarAlCarrito(tipo, Number(id), nombre, Number(el.dataset.color) || null);
-    botonHechoUnRato(el, tipo === "paquete" ? "Paquete agregado" : "Agregado al carrito");
-    medirCompra("add_to_cart", [itemMedido(tipo === "paquete" ? "Paquete" : "Producto", id, nombre, tienda || tiendaDeLaPagina, Number(precio))]);
+    botonHechoUnRato(el, "Agregado al carrito");
+    medirCompra("add_to_cart", [itemMedido("Producto", id, nombre, tienda || tiendaDeLaPagina, Number(precio))]);
+  },
+  // Un paquete con productos de colores no se agrega hasta elegirlos todos
+  "agregar-paquete": el => {
+    const tarjeta = el.closest("article");
+    const estado = tarjeta.querySelector(".paquete-estado");
+    const colores = {};
+    for (const grupo of tarjeta.querySelectorAll(".paquete-colores")) {
+      const elegido = grupo.querySelector("input:checked");
+      if (!elegido) {
+        estado.innerHTML = `${icon("circle-alert")}Elige el color de ${escapeHTML(grupo.dataset.nombre)}.`;
+        grupo.querySelector("input:not(:disabled)").focus();
+        return;
+      }
+      colores[grupo.dataset.producto] = Number(elegido.value);
+    }
+    estado.textContent = "";
+    const { id, nombre, precio } = el.dataset;
+    agregarAlCarrito("paquete", Number(id), nombre, null, colores);
+    botonHechoUnRato(el, "Paquete agregado");
+    medirCompra("add_to_cart", [itemMedido("Paquete", id, nombre, "Paquetes", Number(precio))]);
   },
   // Agrega el producto (si aún no está) y lleva al carrito, al grupo de su tienda
   "pedir-ahora": el => {
@@ -1166,6 +1222,8 @@ async function salirDe(para, ruta) {
   } catch (e) {
     if (!sigue(e)) { avisarError(SALIR_SIN_RED); return false; }
   }
+  // Los mensajes pendientes llevan el nombre del cliente (js/pedidos.js)
+  if (para === "cliente") try { localStorage.removeItem("necutla_envios"); } catch (e) { /* sin almacenamiento no hay nada */ }
   return true;
 }
 
@@ -1386,7 +1444,7 @@ async function cargarDepartamentos() {
   try {
     const tiendas = await obtenerTiendas();
     lista.innerHTML = tiendas.map(t => `<li><a href="/t/${escapeHTML(t.slug)}">${icon(t.icono || "store")}${escapeHTML(t.nombre)}</a></li>`).join("")
-      + `<li><a href="/promociones.html">${icon("tag")}Promociones</a></li>`;
+      + `<li><a href="/promociones.html">${icon("tag")}Promociones</a></li><li><a href="/paquetes.html">${icon("package")}Paquetes</a></li>`;
   } catch (e) { /* sin la fila, quedan la barra lateral y el buscador */ }
 }
 

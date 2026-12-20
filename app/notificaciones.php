@@ -302,17 +302,17 @@ function mandar_a(array $destinos, array $carga): void
 
 function nombre_tienda_pedido(array $p): string
 {
-    return $p['tienda'] ?? ($p['promocion'] ? 'la promoción ' . $p['promocion'] : 'la tienda');
+    return $p['tienda'] ?? ($p['promocion'] ? ($p['clase'] === 'paquete' ? 'el paquete ' : 'la promoción ') . $p['promocion'] : 'la tienda');
 }
 
 function pedido_para_aviso(int $id): ?array
 {
-    return fila('SELECT pe.id, pe.cliente_id, pe.stand_id, pe.estado, pe.nota, pe.total, pe.piezas, s.nombre AS tienda, pr.titulo AS promocion
+    return fila('SELECT pe.id, pe.cliente_id, pe.stand_id, pe.estado, pe.nota, pe.total, pe.piezas, pe.folio, s.nombre AS tienda, pr.titulo AS promocion, pr.clase
                  FROM pedidos pe LEFT JOIN stands s ON s.id = pe.stand_id LEFT JOIN promociones pr ON pr.id = pe.promocion_id
                  WHERE pe.id = ?', [$id]);
 }
 
-/** Al cliente del pedido: 'estado', 'nota' o 'articulos'. Sin cuenta ligada, no hay a quién avisar. */
+/** Al cliente del pedido: 'estado', 'confirmado', 'listo', 'nota' o 'articulos'. Sin cuenta ligada, no hay a quién avisar. */
 function avisar_cliente(int $pedidoId, string $tipo): void
 {
     encolar_aviso(function () use ($pedidoId, $tipo) {
@@ -325,6 +325,8 @@ function avisar_cliente(int $pedidoId, string $tipo): void
             'estado' => "Tu pedido #{$p['id']} de $tienda " . match ($p['estado']) {
                 'pagado' => 'ya está pagado', 'cancelado' => 'fue cancelado', default => 'volvió a estar en proceso',
             },
+            'confirmado' => "Ya recibieron tu pedido #{$p['id']} de $tienda",
+            'listo' => "Tu pedido #{$p['id']} de $tienda está listo",
             'nota' => "$tienda te dejó una nota en tu pedido #{$p['id']}",
             default => "$tienda ajustó las piezas de tu pedido #{$p['id']}",
         };
@@ -338,7 +340,7 @@ function avisar_cliente(int $pedidoId, string $tipo): void
     });
 }
 
-/** A los dueños y a los encargados de la tienda del pedido (los paquetes de promociones, solo a los dueños). */
+/** A los dueños y a los encargados de la tienda del pedido (en un paquete, los de cada tienda que lleva algo). */
 function avisar_tienda(int $pedidoId): void
 {
     encolar_aviso(function () use ($pedidoId) {
@@ -346,12 +348,12 @@ function avisar_tienda(int $pedidoId): void
         if (!$p) return;
         $destinos = filas("SELECT d.id, d.tipo, d.endpoint, d.p256dh, d.auth FROM notificaciones_destinos d JOIN admins a ON a.id = d.admin_id
                            WHERE d.para = 'admin' AND a.activo AND (a.rol = 'dueno'
-                             OR (? IS NOT NULL AND EXISTS (SELECT 1 FROM admin_stands x WHERE x.admin_id = a.id AND x.stand_id = ?)))",
-            [$p['stand_id'], $p['stand_id']]);
+                             OR EXISTS (SELECT 1 FROM admin_stands x JOIN pedido_tiendas t ON t.stand_id = x.stand_id WHERE x.admin_id = a.id AND t.pedido_id = ?))",
+            [$p['id']]);
         if (!$destinos) return;
         $piezas = (int) $p['piezas'];
         $titulo = "Pedido nuevo #{$p['id']} en " . nombre_tienda_pedido($p) . ": $piezas " . ($piezas === 1 ? 'pieza' : 'piezas') . ', $' . number_format((float) $p['total'], 2);
-        mandar_a($destinos, ['titulo' => $titulo, 'cuerpo' => 'Toca para verlo en Necutools.', 'url' => '/necutools.html?seccion=pedidos',
+        mandar_a($destinos, ['titulo' => $titulo, 'cuerpo' => 'Cuando te llegue su WhatsApp, confírmalo en Necutools.', 'url' => '/necutools.html?seccion=pedidos' . ($p['folio'] ? "&folio={$p['folio']}" : ''),
             'destino' => 'necutools-pedidos', 'canal' => 'tienda', 'etiqueta' => "nuevo-{$p['id']}"]);
     });
 }

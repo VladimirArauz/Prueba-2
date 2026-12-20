@@ -384,7 +384,7 @@ function rutas_clientes(): void
         $antes = consulta('antes');
         if ($antes !== null && (!is_string($antes) || !preg_match('/^[1-9][0-9]{0,9}$/', $antes))) throw dato_invalido('La página de pedidos no es válida.');
         $params = [$cliente['id']];
-        $sql = 'SELECT pe.id, s.nombre AS tienda, s.slug, s.whatsapp, pr.titulo AS paquete, pe.items, pe.total, pe.piezas, pe.estado, pe.nota, pe.creado_en' . UNIR_PEDIDO . ' WHERE pe.cliente_id = ?';
+        $sql = 'SELECT pe.id, s.nombre AS tienda, s.slug, s.whatsapp, pr.titulo AS paquete, pe.folio, pe.codigo, pe.descuento, pe.items, pe.total, pe.piezas, pe.estado, pe.nota, pe.creado_en' . UNIR_PEDIDO . ' WHERE pe.cliente_id = ?';
         if ($antes !== null) {
             $sql .= ' AND pe.id < ?';
             $params[] = (int) $antes;
@@ -393,23 +393,69 @@ function rutas_clientes(): void
         $hayMas = count($filas) > MIS_PEDIDOS_POR_PAGINA;
         $filas = array_slice($filas, 0, MIS_PEDIDOS_POR_PAGINA);
         $lineas = lineas_de_pedidos(array_column($filas, 'id'));
+        $tiendas = tiendas_de_pedidos(array_column($filas, 'id'));
         return [
-            'pedidos' => array_map(function ($f) use ($lineas) {
+            'pedidos' => array_map(function ($f) use ($lineas, $tiendas) {
                 // Los pedidos de antes de pedido_items solo tienen el JSON de respaldo
                 $suyas = $lineas[$f['id']] ?? null;
                 $items = $suyas !== null
                     ? array_map(fn($l) => ['nombre' => $l['nombre'], 'cantidad' => $l['cantidad'], 'subtotal' => $l['subtotal'], 'color' => $l['color']['nombre'] ?? null,
-                        'tipo' => $l['tipo'], 'id' => $l['id'], 'color_id' => $l['color']['id'] ?? null], $suyas)
+                        'tipo' => $l['tipo'], 'id' => $l['id'], 'color_id' => $l['color']['id'] ?? null, 'precio' => $l['precio']]
+                        // Lo que trae el paquete, con el color que eligió (sin el stock, que es de Necutools)
+                        + (isset($l['contenido']) ? ['contenido' => array_map(fn($c) => ['producto_id' => $c['producto_id'], 'stand_id' => $c['stand_id'], 'nombre' => $c['nombre'],
+                            'cantidad' => $c['cantidad'], 'color_id' => $c['color_id'],
+                            'color' => array_column($c['colores'], 'nombre', 'id')[$c['color_id'] ?? 0] ?? null], $l['contenido'])] : []), $suyas)
                     : array_map(fn($i) => ['nombre' => (string) ($i['nombre'] ?? ''), 'cantidad' => (int) ($i['cantidad'] ?? 0), 'subtotal' => a_float($i['subtotal'] ?? null), 'color' => null,
                         'tipo' => null, 'id' => null, 'color_id' => null], array_values(array_filter(a_lista($f['items']), 'is_array')));
                 return [
                     'id' => $f['id'], 'tienda' => $f['tienda'], 'paquete' => $f['paquete'], 'estado' => $f['estado'],
                     'total' => (float) $f['total'], 'piezas' => $f['piezas'], 'creado_en' => fecha_iso($f['creado_en']), 'items' => $items,
+                    'folio' => $f['folio'], 'codigo' => $f['codigo'], 'descuento' => (float) $f['descuento'],
+                    // Con sus números solo mientras falta confirmar: es para "Abrir WhatsApp otra vez"
+                    'tiendas' => array_map(fn($t) => ['stand_id' => $t['stand_id'], 'nombre' => $t['nombre'], 'enviado' => $t['cliente_envio_en'] !== null,
+                        'recibido' => $t['recibido_en'] !== null, 'listo' => $t['listo_en'] !== null,
+                        'numeros' => $f['estado'] === 'por_confirmar' ? numeros_de($t) : []], $tiendas[$f['id']] ?? []),
                     'nota' => $f['nota'], 'slug' => $f['slug'], 'whatsapp' => $f['slug'] !== null ? numeros_de($f) : [],
                 ];
             }, $filas),
             'hay_mas' => $hayMas,
         ];
+    });
+
+    // ================= "¿Enviaste el mensaje?" y cancelar antes de que la tienda confirme (plan 2026-12-19) =================
+    // Solo el dueño del pedido. Un folio ajeno responde igual que uno que no existe.
+    $miPedido = function ($folio): array {
+        $cliente = requiere_cliente('Inicia sesión para ver tus pedidos.');
+        limitar('mis-pedidos', 60, UNA_HORA, 'Demasiados cambios seguidos. Espera un rato y vuelve a intentar.');
+        $p = is_string($folio) && preg_match(FOLIO_VALIDO, $folio)
+            ? fila('SELECT id, folio, estado FROM pedidos WHERE folio = ? AND cliente_id = ? FOR UPDATE', [$folio, $cliente['id']]) : null;
+        if (!$p) throw new ErrorHttp(404, 'Ese pedido no existe.');
+        return $p;
+    };
+
+    // Lo que dice el cliente se guarda como dato; el estado solo lo cambia la tienda
+    post('/api/clientes/pedidos/:folio/enviado', function ($folio) use ($miPedido) {
+        $tienda = id_opcional(campo('stand_id'), 'La tienda');
+        return en_transaccion(function () use ($folio, $tienda, $miPedido) {
+            $p = $miPedido($folio);
+            if ($p['estado'] === 'por_confirmar') {
+                q('UPDATE pedido_tiendas SET cliente_envio_en = UTC_TIMESTAMP(6) WHERE pedido_id = ? AND cliente_envio_en IS NULL' . ($tienda ? ' AND stand_id = ?' : ''),
+                  $tienda ? [$p['id'], $tienda] : [$p['id']]);
+            }
+            return ['folio' => $p['folio'], 'estado' => $p['estado']];
+        });
+    });
+
+    post('/api/clientes/pedidos/:folio/cancelar', function ($folio) use ($miPedido) {
+        return en_transaccion(function () use ($folio, $miPedido) {
+            $p = $miPedido($folio);
+            if ($p['estado'] === 'cancelado') return ['folio' => $p['folio'], 'estado' => 'cancelado'];
+            if ($p['estado'] !== 'por_confirmar' || valor('SELECT 1 FROM pedido_tiendas WHERE pedido_id = ? AND recibido_en IS NOT NULL LIMIT 1', [$p['id']])) {
+                throw new ErrorHttp(409, 'La tienda ya confirmó este pedido. Escríbele por WhatsApp para cancelarlo.');
+            }
+            q("UPDATE pedidos SET estado = 'cancelado', nota = COALESCE(nota, 'Lo canceló el cliente'), actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?", [$p['id']]);
+            return ['folio' => $p['folio'], 'estado' => 'cancelado'];
+        });
     });
 }
 

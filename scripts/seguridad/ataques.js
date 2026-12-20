@@ -306,17 +306,17 @@ async function main() {
   }
   await prueba("—", "encargado A no ve productos de B en su lista", async () => {
     const r = await pedir("GET", "/api/admin/productos", { sesion: encA });
-    return espera(r.status === 200 && r.json.every(p => p.stand_id === A.id), r.status);
+    return espera(r.status === 200 && r.json.every(p => p.stand_id === A.id || (p.stand_id === null && p.tiendas.some(t => t.stand_id === A.id))), r.status);
   });
   await prueba("—", "oferta de A con producto de B se rechaza", async () => {
     const r = await pedir("POST", "/api/admin/ofertas", { sesion: encA,
       body: { stand_id: A.id, tipo: "porcentaje", aplica: "producto", producto_id: prodB, valor: 10, titulo: "x", dias: [1] } });
     return espera(r.status === 400, r.status);
   });
-  await prueba("—", "encargado no ve pedidos de paquetes ni de otras tiendas", async () => {
+  await prueba("—", "encargado no ve pedidos de otras tiendas", async () => {
     await pedir("POST", "/api/pedidos", { body: { clave: `tienda-${B.id}`, items: [{ tipo: "producto", id: prodB, cantidad: 1 }] } });
     const r = await pedir("GET", "/api/admin/pedidos", { sesion: encA });
-    return espera(r.status === 200 && r.json.pedidos.every(p => p.stand_id === A.id), r.status);
+    return espera(r.status === 200 && r.json.pedidos.every(p => p.stand_id === A.id || (p.stand_id === null && p.tiendas.some(t => t.stand_id === A.id))), r.status);
   });
   await prueba("—", "encargado B no cambia el estado de un pedido de A", async () => {
     const p = await pedir("POST", "/api/pedidos", { body: { clave: `tienda-${A.id}`, items: [{ tipo: "producto", id: prodA, cantidad: 3 }] } });
@@ -325,12 +325,14 @@ async function main() {
   });
   await prueba("—", "encargado A no agrega un producto de B a su pedido", async () => {
     const p = await pedir("POST", "/api/pedidos", { body: { clave: `tienda-${A.id}`, items: [{ tipo: "producto", id: prodA, cantidad: 4 }] } });
+    await pedir("POST", `/api/admin/pedidos/${p.json.id}/recibido`, { sesion: encA });
     const r = await pedir("PUT", `/api/admin/pedidos/${p.json.id}/items`, {
       body: { items: [{ tipo: "producto", id: prodA, cantidad: 1 }, { tipo: "producto", id: prodB, cantidad: 1 }] }, sesion: encA });
     return espera(r.status === 403, r.status);
   });
   await prueba("—", "pagar más piezas de las que hay en stock → 409 y el stock no cambia", async () => {
     const p = await pedir("POST", "/api/pedidos", { body: { clave: `tienda-${A.id}`, items: [{ tipo: "producto", id: prodA, cantidad: 5 }] } });
+    await pedir("POST", `/api/admin/pedidos/${p.json.id}/recibido`, { sesion: encA });
     await pedir("PUT", `/api/admin/pedidos/${p.json.id}/items`, { body: { items: [{ tipo: "producto", id: prodA, cantidad: 30 }] }, sesion: encA });
     const antes = (await pedir("GET", "/api/admin/productos", { sesion: dueno })).json.find(x => x.id === prodA).stock;
     await pedir("PUT", `/api/admin/productos/${prodA}`, { sesion: dueno, body: { stand_id: A.id, tipo: "producto", nombre: `Prueba seguridad ${SUFIJO}`, precio: 50, stock: 5 } });
@@ -585,7 +587,7 @@ async function main() {
     const r = await pedir("POST", "/api/pedidos", { body: { clave: `tienda-${A.id}`, items: [{ tipo: "producto", id: prodA, cantidad: 6, precio: 0.01 }], total: 0.01 } });
     const l = await pedir("GET", `/api/admin/pedidos?tienda=${A.id}`, { sesion: dueno });
     const p = l.json.pedidos.find(x => x.id === r.json.id);
-    return espera(p && p.total === 300, JSON.stringify(p));
+    return espera(p && p.total === 300, `${r.texto} ${JSON.stringify(p)}`);
   });
   await prueba("—", "pedidos: 429 tras 40 en una hora desde la misma IP", async () => {
     const ip = nuevaIp();
@@ -1290,7 +1292,7 @@ async function main() {
     const ids = (r.json.pedidos || []).map(p => p.id);
     return espera(r.status === 200 && ids.length === 1 && ids[0] === mio.json.id && !ids.includes(suyo.json.id)
       && r.json.pedidos[0].nota === "Nota para ti de la tienda" && !r.texto.includes("Nota del pedido ajeno") && !r.texto.includes("huella") && r.headers.get("cache-control") === "no-store"
-      && r.json.pedidos[0].estado === "en_proceso" && r.json.pedidos[0].items[0].cantidad === 13, `${r.status} ${r.texto.slice(0, 200)}`);
+      && r.json.pedidos[0].estado === "por_confirmar" && r.json.pedidos[0].items[0].cantidad === 13, `${r.status} ${r.texto.slice(0, 200)}`);
   });
   for (const malo of ["0", "-1", "abc", "1 OR 1=1", "99999999999"]) {
     await prueba("MPD", `Mis pedidos con ?antes=${malo} → 400`, async () => {
@@ -1561,6 +1563,335 @@ async function main() {
       const malas = [];
       for (const ruta of rutas) { const x = await pedir("GET", ruta); if (x.status !== 200) malas.push(`${ruta} ${x.status}`); }
       return espera(r.status === 200 && rutas.length > 0 && !malas.length && !rutas.includes(`/t/${T.slug}`), malas.join(", ") || r.status);
+    });
+  }
+
+  // ---------- Paquetes, confirmación del WhatsApp y códigos (plan 2026-12-19-paquetes-confirmacion-y-codigos) ----------
+  {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    // Encargados nuevos: las pruebas de arriba pueden haber cerrado las sesiones de encA y encB
+    const encargado = async (nombre, tienda) => {
+      await pedir("POST", "/api/admin/usuarios", { sesion: dueno, body: { usuario: `${nombre}-${SUFIJO}`, password: ctx.pass, confirmar: ctx.pass, rol: "encargado", tiendas: [tienda.id] } });
+      return loginAdmin(`${nombre}-${SUFIJO}`, ctx.pass);
+    };
+    const encA = await encargado("enc-pa", A);
+    const encB = await encargado("enc-pb", B);
+    const letras = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const folio = () => Array.from(require("crypto").randomBytes(8), b => letras[b % 32]).join("");
+    const prod = (tienda, nombre, extra = {}) => ctx.producto(tienda, { nombre: `${nombre} ${SUFIJO}`, ...extra });
+    const nuevo = async nombre => (await registrarCliente(nombre)).sesion;
+    const item = (id, cantidad = 1, extra = {}) => ({ tipo: "producto", id, cantidad, ...extra });
+    const precios = (sesion, items, codigos, extra = {}) => pedir("POST", "/api/carrito/precios", { sesion, body: { items, ...(codigos ? { codigos } : {}) }, ...extra });
+    const mandar = (sesion, clave, items, extra = {}) => pedir("POST", "/api/pedidos", { sesion, body: { clave, items, folio: folio(), ...extra } });
+    const stockDe = async id => (await pedir("GET", "/api/admin/productos", { sesion: dueno })).json.find(x => x.id === id).stock;
+
+    const cable = await prod(A, "Cable", { precio: 100 });
+    const cargador = await prod(A, "Cargador", { precio: 200 });
+    const dulce = await prod(B, "Dulce", { precio: 100 });
+    const conColor = await prod(B, "Goma", { precio: 20, stock: 0 });
+    const color = async (nombre, stock) => (await pedir("POST", `/api/admin/productos/${conColor}/colores`, { sesion: dueno, body: { nombre, hex: "#aa0000", stock, imagen: PNG } })).json.id;
+    const rojo = await color("Rojo", 4);
+    const azul = await color("Azul", 1);
+
+    // ===== PAQ =====
+    const cuerpoPaq = { titulo: `Paquete ${SUFIJO}`, precio: 150, items: [{ producto_id: cable, cantidad: 2 }, { producto_id: conColor, cantidad: 1 }] };
+    await prueba("PAQ", "solo un dueño crea, edita, ve o borra paquetes en Necutools", async () => {
+      const rs = [await pedir("POST", "/api/admin/paquetes", { sesion: encA, body: cuerpoPaq }), await pedir("GET", "/api/admin/paquetes", { sesion: encA }),
+        await pedir("PUT", "/api/admin/paquetes/1", { sesion: encA, body: cuerpoPaq }), await pedir("DELETE", "/api/admin/paquetes/1", { sesion: encA }),
+        await pedir("POST", "/api/admin/paquetes", { body: cuerpoPaq })];
+      return espera(rs.slice(0, 4).every(r => r.status === 403) && rs[4].status === 401, rs.map(r => r.status).join());
+    });
+    const paq = (await pedir("POST", "/api/admin/paquetes", { sesion: dueno, body: cuerpoPaq })).json.id;
+    const clavePaq = `paquete-${paq}`;
+    const itemPaq = (cantidad = 1, colores) => ({ tipo: "paquete", id: paq, cantidad, ...(colores ? { colores } : {}) });
+    await prueba("PAQ", "un paquete pide 2 productos distintos, y una promoción de temporada sigue pidiendo fechas", async () => {
+      const a = await pedir("POST", "/api/admin/paquetes", { sesion: dueno, body: { ...cuerpoPaq, items: [{ producto_id: cable, cantidad: 2 }] } });
+      const b = await pedir("POST", "/api/admin/promociones", { sesion: dueno, body: cuerpoPaq });
+      return espera(a.status === 400 && b.status === 400, `${a.status} ${b.status}`);
+    });
+    await prueba("PAQ", "las rutas de promociones no tocan paquetes ni al revés", async () => {
+      const a = await pedir("DELETE", `/api/admin/promociones/${paq}`, { sesion: dueno });
+      const b = await pedir("PUT", `/api/admin/promociones/${paq}`, { sesion: dueno, body: { ...cuerpoPaq, inicio: "2026-01-01", fin: "2030-01-01" } });
+      const c = (await pedir("GET", "/api/promociones")).json.some(p => p.id === paq);
+      const d = (await pedir("GET", "/api/paquetes")).json.some(p => p.id === paq);
+      return espera(a.status === 404 && b.status === 404 && !c && d, `${a.status} ${b.status} ${c} ${d}`);
+    });
+    await prueba("PAQ", "lo público de un paquete no trae números de WhatsApp ni cuántas piezas quedan", async () => {
+      const r = await pedir("GET", "/api/paquetes");
+      return espera(r.status === 200 && !/"(whatsapp|contactos|numeros|hay|stock)"/.test(r.texto), r.texto.slice(0, 200));
+    });
+    await prueba("PAQ", "sin sesión el carrito del paquete no trae números; con cuenta, separados por tienda", async () => {
+      const a = await precios(undefined, [itemPaq()]);
+      const b = await precios(comprador, [itemPaq()]);
+      const con = b.json.grupos[0].contactos;
+      return espera(!/"numeros":\["/.test(a.texto) && !/"whatsapp":\["/.test(a.texto) && con.length === 2 && con.every(c => c.numeros.length), a.texto.slice(0, 200));
+    });
+    await prueba("PAQ", "colores: ajeno se rechaza, agotado para esa cantidad se ajusta y dos combinaciones son dos renglones", async () => {
+      const ajeno = await precios(comprador, [itemPaq(1, { [conColor]: 999999 })]);
+      const otro = await precios(comprador, [itemPaq(1, { [dulce]: rojo })]);
+      const poco = await precios(comprador, [itemPaq(3, { [conColor]: azul })]);
+      const dos = await precios(comprador, [itemPaq(1, { [conColor]: rojo }), itemPaq(1, { [conColor]: azul })]);
+      const raros = [];
+      for (const c of ["x", [1], { a: 1 }, { [conColor]: "1 OR 1=1" }, { [conColor]: { $gt: 0 } }]) raros.push((await precios(comprador, [itemPaq(1, c)])).status);
+      return espera(!ajeno.json.grupos.length && !otro.json.grupos.length && poco.json.faltantes[0].quedan === 1 && dos.json.grupos.length === 1
+        && dos.json.grupos[0].items.length === 2 && dos.json.grupos[0].total === 300 && raros.every(x => x === 400), `${JSON.stringify(poco.json.faltantes)} ${raros}`);
+    });
+
+    // ===== CNF =====
+    const cliente = await nuevo("pkconfirma");
+    const otroCliente = await nuevo("pkajeno");
+    const pPaq = await mandar(cliente, clavePaq, [itemPaq(1, { [conColor]: rojo })], { total: 1, estado: "pagado" });
+    const verPedido = async (sesion, id) => (await pedir("GET", "/api/admin/pedidos", { sesion })).json.pedidos.find(p => p.id === id);
+    await prueba("CNF", "el pedido nace por confirmar, con el precio del servidor y el color elegido", async () => {
+      const p = await verPedido(dueno, pPaq.json.id);
+      return espera(pPaq.status === 201 && p.estado === "por_confirmar" && p.total === 150 && p.tiendas.length === 2 && JSON.stringify(p.items).includes(`"color_id":${rojo}`), JSON.stringify(p).slice(0, 300));
+    });
+    await prueba("CNF", "folio: ajeno no se puede reusar ni se dice de quién es, el propio no duplica y los raros → 400", async () => {
+      const f = pPaq.json.folio;
+      const a = await pedir("POST", "/api/pedidos", { sesion: otroCliente, body: { clave: clavePaq, items: [itemPaq()], folio: f } });
+      const b = await pedir("POST", "/api/pedidos", { sesion: cliente, body: { clave: clavePaq, items: [itemPaq(1, { [conColor]: rojo })], folio: f } });
+      const raros = [];
+      for (const x of ["abc", "' OR 1=1", 5, ["A"], "ABCDEFGI", "ABCDEFGH\n"]) raros.push((await pedir("POST", "/api/pedidos", { sesion: cliente, body: { clave: clavePaq, items: [itemPaq()], folio: x } })).status);
+      return espera(a.status === 409 && !a.texto.includes(String(pPaq.json.id)) && b.json.id === pPaq.json.id && raros.every(x => x === 400), `${a.status} ${b.texto} ${raros}`);
+    });
+    await prueba("CNF", "otro cliente no marca ni cancela un pedido ajeno: igual que si no existiera", async () => {
+      const rs = [];
+      for (const que of ["enviado", "cancelar"]) {
+        rs.push(await pedir("POST", `/api/clientes/pedidos/${pPaq.json.folio}/${que}`, { sesion: otroCliente }));
+        rs.push(await pedir("POST", `/api/clientes/pedidos/${folio()}/${que}`, { sesion: otroCliente }));
+      }
+      const sin = await pedir("POST", `/api/clientes/pedidos/${pPaq.json.folio}/cancelar`);
+      return espera(rs.every(r => r.status === 404 && r.texto === rs[0].texto) && sin.status === 401, rs.map(r => r.status).join());
+    });
+    await prueba("CNF", "el cliente no puede confirmar por la tienda, y su 'ya lo envié' no cambia el estado", async () => {
+      const a = await pedir("POST", `/api/admin/pedidos/${pPaq.json.id}/recibido`, { sesion: cliente, body: { stand_id: A.id } });
+      await pedir("POST", `/api/clientes/pedidos/${pPaq.json.folio}/enviado`, { sesion: cliente, body: { stand_id: A.id } });
+      const p = await verPedido(dueno, pPaq.json.id);
+      return espera(a.status === 401 && p.estado === "por_confirmar" && p.tiendas.filter(t => t.enviado_en).length === 1, `${a.status} ${JSON.stringify(p.tiendas)}`);
+    });
+    await prueba("CNF", "el folio solo abre el pedido a quien maneja esa tienda, y abrirlo no confirma nada", async () => {
+      const solo = await mandar(cliente, `tienda-${B.id}`, [item(dulce, 2)]);
+      const a = await pedir("GET", `/api/admin/pedidos?folio=${solo.json.folio}`, { sesion: encA });
+      const b = await pedir("GET", `/api/admin/pedidos?folio=${solo.json.folio}`, { sesion: encB });
+      const pagina = await pedir("GET", `/necutools.html?folio=${solo.json.folio}`, { headers: { "User-Agent": "WhatsApp/2.0" } });
+      const mal = await pedir("GET", `/api/admin/pedidos?folio=${encodeURIComponent("' OR '1'='1")}`, { sesion: encB });
+      return espera(!a.json.pedidos.length && b.json.pedidos.length === 1 && b.json.pedidos[0].estado === "por_confirmar" && pagina.status === 200 && !pagina.texto.includes(solo.json.folio) && !mal.json.pedidos.length, `${a.texto.slice(0, 80)}`);
+    });
+    await prueba("CNF", "cada encargado confirma solo su tienda; en proceso hasta que confirman todas", async () => {
+      const ruta = `/api/admin/pedidos/${pPaq.json.id}`;
+      const ajena = await pedir("POST", `${ruta}/recibido`, { sesion: encA, body: { stand_id: B.id } });
+      const antes = await pedir("POST", `${ruta}/listo`, { sesion: encA, body: { stand_id: A.id } });
+      const a = await pedir("POST", `${ruta}/recibido`, { sesion: encA, body: { stand_id: A.id } });
+      const tarde = await pedir("POST", `/api/clientes/pedidos/${pPaq.json.folio}/cancelar`, { sesion: cliente });
+      const b = await pedir("POST", `${ruta}/recibido`, { sesion: encB, body: { stand_id: B.id } });
+      return espera(ajena.status === 403 && antes.status === 409 && a.json.estado === "por_confirmar" && tarde.status === 409 && b.json.estado === "en_proceso", `${ajena.status} ${antes.status} ${a.texto} ${tarde.status} ${b.texto}`);
+    });
+    await prueba("CNF", "un encargado ve el paquete pero no lo cobra, edita, cancela ni le pone nota", async () => {
+      const ruta = `/api/admin/pedidos/${pPaq.json.id}`;
+      const rs = [];
+      for (const body of [{ estado: "pagado" }, { estado: "cancelado" }, { nota: "x" }]) rs.push((await pedir("PUT", ruta, { sesion: encA, body })).status);
+      rs.push((await pedir("PUT", `${ruta}/items`, { sesion: encA, body: { items: [{ tipo: "paquete", id: paq, cantidad: 2 }] } })).status);
+      const p = await verPedido(encA, pPaq.json.id);
+      return espera(p && p.puede_cobrar === false && rs.every(x => x === 403), rs.join());
+    });
+    await prueba("PAQ", "acepta una foto de más de 20 KB y la misma ruta no acepta basura grande sin permiso", async () => {
+      const ruido = require("zlib").deflateSync(require("crypto").randomBytes(120 * 120 * 3 + 120).map((b, i) => i % 361 === 0 ? 0 : b));
+      const crc = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xEDB88320 : 0); } return ~c >>> 0; };
+      const parte = (t, d) => { const c = Buffer.concat([Buffer.from(t), d]); const l = Buffer.alloc(4), z = Buffer.alloc(4); l.writeUInt32BE(d.length); z.writeUInt32BE(crc(c)); return Buffer.concat([l, c, z]); };
+      const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), parte("IHDR", Buffer.from("00000078000000780802000000", "hex")), parte("IDAT", ruido), parte("IEND", Buffer.alloc(0))]);
+      const body = { ...cuerpoPaq, imagen: `data:image/png;base64,${png.toString("base64")}` };
+      const a = await pedir("PUT", `/api/admin/paquetes/${paq}`, { sesion: dueno, body });
+      const b = await pedir("PUT", `/api/admin/paquetes/${paq}`, { body });
+      return espera(body.imagen.length > 40000 && a.status === 200 && b.status === 401, `${a.texto} ${b.status}`);
+    });
+    await prueba("CNF", "editar un pedido con dos combinaciones de color no las junta; mandar otra vez lo mismo es otro pedido", async () => {
+      const c = await nuevo("pkcombina");
+      const dos = [itemPaq(1, { [conColor]: rojo }), itemPaq(1, { [conColor]: azul })];
+      const p = await mandar(c, clavePaq, dos);
+      const otro = await mandar(c, clavePaq, dos);
+      const mismo = await pedir("POST", "/api/pedidos", { sesion: c, body: { clave: clavePaq, items: dos, folio: p.json.folio } });
+      for (const t of [A, B]) await pedir("POST", `/api/admin/pedidos/${p.json.id}/recibido`, { sesion: dueno, body: { stand_id: t.id } });
+      const r = await pedir("PUT", `/api/admin/pedidos/${p.json.id}/items`, { sesion: dueno, body: { items: dos } });
+      return espera(r.json.items.length === 2 && r.json.total === 300 && otro.status === 201 && otro.json.id !== p.json.id && mismo.json.id === p.json.id, `${r.texto.slice(0, 300)} ${otro.texto}`);
+    });
+    await prueba("CNF", "el mismo folio en 5 peticiones a la vez guarda un solo pedido", async () => {
+      const c = await nuevo("pkveces");
+      const f = folio();
+      const rs = await Promise.all([1, 2, 3, 4, 5].map(() => mandar(c, `tienda-${A.id}`, [item(cable)], { folio: f })));
+      return espera(rs.every(r => r.status < 300) && new Set(rs.map(r => r.json.id)).size === 1, rs.map(r => r.status).join());
+    });
+    await prueba("CNF", "un paquete cancelado sin confirmar y reabierto sí se puede marcar listo", async () => {
+      const c = await nuevo("pkreabre");
+      const p = await mandar(c, clavePaq, [itemPaq(1, { [conColor]: rojo })]);
+      await pedir("POST", `/api/clientes/pedidos/${p.json.folio}/cancelar`, { sesion: c });
+      const r = await pedir("PUT", `/api/admin/pedidos/${p.json.id}`, { sesion: dueno, body: { estado: "en_proceso" } });
+      const l = await pedir("POST", `/api/admin/pedidos/${p.json.id}/listo`, { sesion: encA, body: { stand_id: A.id } });
+      return espera(r.status === 200 && l.status === 200, `${r.texto} ${l.texto}`);
+    });
+    await prueba("CNF", "el dueño lo cobra y baja el stock de las dos tiendas", async () => {
+      const antes = await stockDe(cable);
+      const r = await pedir("PUT", `/api/admin/pedidos/${pPaq.json.id}`, { sesion: dueno, body: { estado: "pagado" } });
+      const c = (await pedir("GET", "/api/admin/productos", { sesion: dueno })).json.find(x => x.id === conColor).colores.find(x => x.id === rojo);
+      return espera(r.status === 200 && await stockDe(cable) === antes - 2 && c.stock === 3, `${r.texto} ${c.stock}`);
+    });
+    await prueba("CNF", "el cliente cancela mientras nadie confirma, y el pedido sin folio (app vieja) también funciona", async () => {
+      const p = await mandar(cliente, `tienda-${A.id}`, [item(cable, 3)]);
+      const c = await pedir("POST", `/api/clientes/pedidos/${p.json.folio}/cancelar`, { sesion: cliente });
+      const viejo = await pedir("POST", "/api/pedidos", { sesion: cliente, body: { clave: `tienda-${A.id}`, items: [item(cable, 3)] } });
+      return espera(c.json.estado === "cancelado" && viejo.status === 201 && viejo.json.id !== p.json.id && /^[2-9A-HJ-NP-Z]{8}$/.test(viejo.json.folio), `${c.texto} ${viejo.texto}`);
+    });
+
+    // ===== COD =====
+    const crear = async (sesion, sub, extra) => pedir("POST", "/api/admin/codigos", { sesion, body: { codigo: `${sub}${SUFIJO}`, tipo: "porcentaje", valor: 10, ...extra } });
+    const C = sub => `${sub}${SUFIJO}`.toUpperCase();
+    const prueba1 = async (sesion, items, sub) => (await precios(sesion, items, [C(sub)])).json.codigos[0];
+    await prueba("COD", "encargado: solo códigos de su tienda, nunca generales, ajenos ni con productos de otra", async () => {
+      const ok = await crear(encA, "TIENDA", { stand_id: A.id });
+      const general = await crear(encA, "GENERALX", {});
+      const ajeno = await crear(encA, "AJENO", { stand_id: B.id });
+      const cruzado = await crear(encA, "CRUZADO", { stand_id: A.id, alcance: "seleccion", productos: [dulce] });
+      const g = await crear(dueno, "CIEN", { tipo: "cantidad", valor: 100, limite_persona: 1 });
+      const editar = await pedir("PUT", `/api/admin/codigos/${g.json.id}`, { sesion: encA, body: { codigo: C("CIEN"), tipo: "cantidad", valor: 1, stand_id: A.id } });
+      const borrar = await pedir("DELETE", `/api/admin/codigos/${g.json.id}`, { sesion: encA });
+      const reporte = await pedir("GET", `/api/admin/codigos/${g.json.id}/reporte`, { sesion: encA });
+      const robar = await pedir("PUT", `/api/admin/codigos/${ok.json.id}`, { sesion: encA, body: { codigo: C("TIENDA"), tipo: "porcentaje", valor: 10 } });
+      const sin = await crear(undefined, "NADIE", {});
+      const est = [ok, general, ajeno, cruzado, editar, borrar, reporte, robar, sin].map(r => r.status).join();
+      return espera(est === "201,403,403,400,403,403,403,403,401", est);
+    });
+    await prueba("COD", "datos inválidos → 400 y repetido → 409", async () => {
+      const malos = [{ valor: 0 }, { valor: 91 }, { valor: -5 }, { valor: 10.5 }, { tipo: "gratis" }, { tipo: "cantidad", valor: 1e9 }, { codigo: "A B' OR 1" }, { codigo: "ABC" }, { codigo: ["X"] },
+        { inicio: "2027-02-01", fin: "2027-01-01" }, { limite_total: 0 }, { limite_total: "1;DROP" }, { alcance: "seleccion" }, { alcance: "seleccion", productos: "1" }, { minimo: -1 }];
+      const est = [];
+      for (const m of malos) est.push((await crear(dueno, "MALO", m)).status);
+      const rep = await crear(dueno, "CIEN", {});
+      return espera(est.every(x => x === 400) && rep.status === 409, `${est} ${rep.status}`);
+    });
+    await crear(dueno, "CARGAS", { stand_id: A.id, alcance: "seleccion", productos: [cargador] });
+    await prueba("COD", "ejemplos del usuario: sin Tecnología no aplica, de cargadores con un cable no, de toda la tienda con un cable sí", async () => {
+      const a = await prueba1(comprador, [item(dulce)], "TIENDA");
+      const b = await prueba1(comprador, [item(cable)], "CARGAS");
+      const c = await prueba1(comprador, [item(cable)], "TIENDA");
+      const d = await prueba1(comprador, [item(cable), item(cargador)], "CARGAS");
+      return espera(!a.aplicado && !b.aplicado && c.aplicado && c.descuento === 10 && d.aplicado && d.descuento === 20, JSON.stringify([a, b, c, d]));
+    });
+    await prueba("COD", "no aplica a paquetes, y uno pausado responde igual que uno que no existe", async () => {
+      const p = await prueba1(comprador, [itemPaq()], "CIEN");
+      const x = await crear(dueno, "PAUSA", { activo: false });
+      const a = await prueba1(comprador, [item(cable)], "PAUSA");
+      const b = await prueba1(comprador, [item(cable)], "NOHAY");
+      return espera(x.status === 201 && !p.aplicado && !a.aplicado && a.mensaje.replace(C("PAUSA"), "X") === b.mensaje.replace(C("NOHAY"), "X") && !a.existe, JSON.stringify([p, a, b]));
+    });
+    await prueba("COD", "vencido, sin empezar y bajo el mínimo no aplican", async () => {
+      await crear(dueno, "VENCIO", { fin: "2020-01-01" });
+      await crear(dueno, "FUTURO", { inicio: "2099-01-01" });
+      await crear(dueno, "MINIMO", { minimo: 150 });
+      const r = [await prueba1(comprador, [item(cable)], "VENCIO"), await prueba1(comprador, [item(cable)], "FUTURO"), await prueba1(comprador, [item(cable)], "MINIMO"), await prueba1(comprador, [item(cable, 2)], "MINIMO")];
+      return espera(r.map(x => x.aplicado).join() === "false,false,false,true" && r[2].mensaje.includes("$50"), JSON.stringify(r));
+    });
+    await prueba("COD", "uno general en pesos se reparte al centavo y nunca pasa del total", async () => {
+      const r = (await precios(comprador, [item(cable, 3), item(dulce)], [C("CIEN")])).json;
+      const partes = r.grupos.map(g => g.descuento_codigo).sort((a, b) => a - b).join();
+      const chico = (await precios(comprador, [item(prodA)], [C("CIEN")])).json.grupos[0];
+      return espera(partes === "25,75" && chico.total === 0 && chico.descuento_codigo === 50, `${partes} ${chico.total}`);
+    });
+    await prueba("COD", "una tienda acepta un solo código; cada tienda puede llevar el suyo", async () => {
+      await crear(encB, "DULCES", { stand_id: B.id });
+      const a = (await precios(comprador, [item(cable), item(dulce)], [C("TIENDA"), C("DULCES")])).json.codigos.map(c => c.aplicado).join();
+      const b = (await precios(comprador, [item(cable)], [C("TIENDA"), C("CIEN")])).json.codigos.map(c => c.aplicado).join();
+      return espera(a === "true,true" && b === "true,false", `${a} ${b}`);
+    });
+    await prueba("COD", "uso general: las dos tiendas cuentan como uno, no se repite por tienda ni pasa del monto", async () => {
+      const c = await nuevo("pkgeneral");
+      const carrito = [item(cable, 3), item(dulce)];
+      const a = await mandar(c, `tienda-${A.id}`, carrito, { codigos: [C("CIEN")] });
+      const b = await mandar(c, `tienda-${B.id}`, carrito.slice(1), { codigos: [C("CIEN")] });
+      const otra = await mandar(c, `tienda-${A.id}`, [item(cable, 2)], { codigos: [C("CIEN")] });
+      return espera(a.json.descuento === 75 && a.json.total === 225 && b.json.descuento === 25 && otra.status === 201 && otra.json.codigo_aplicado === false && otra.json.total === 200, `${a.texto} ${b.texto} ${otra.texto}`);
+    });
+    await prueba("COD", "usos por persona y primera compra; al cancelar se liberan", async () => {
+      await crear(dueno, "PRIMERA", { primera_compra: true, stand_id: A.id });
+      const c = await nuevo("pkprimera");
+      const a = await mandar(c, `tienda-${A.id}`, [item(cable)], { codigos: [C("PRIMERA")] });
+      const otra = await prueba1(c, [item(cable, 2)], "PRIMERA");
+      await pedir("POST", `/api/clientes/pedidos/${a.json.folio}/cancelar`, { sesion: c });
+      const libre = await prueba1(c, [item(cable, 2)], "PRIMERA");
+      const viejo = await prueba1(cliente, [item(cable)], "PRIMERA");
+      return espera(a.json.descuento === 10 && !otra.aplicado && libre.aplicado && !viejo.aplicado, JSON.stringify([a.json, otra, libre, viejo]));
+    });
+    await prueba("COD", "primera compra: mandar antes otra parte del carrito no la gasta; una compra confirmada sí", async () => {
+      await crear(dueno, "ESTRENO", { primera_compra: true });
+      const c = await nuevo("pkestreno");
+      const a = await mandar(c, `tienda-${B.id}`, [item(dulce)]);
+      const sigue = await prueba1(c, [item(cable)], "ESTRENO");
+      const r = await pedir("POST", `/api/admin/pedidos/${a.json.id}/recibido`, { sesion: dueno, body: { stand_id: B.id } });
+      const ya = await prueba1(c, [item(cable)], "ESTRENO");
+      return espera(sigue.aplicado && r.status < 300 && !ya.aplicado, JSON.stringify([a.json, sigue, r.status, ya]));
+    });
+    await prueba("COD", "límite total con 6 pedidos a la vez: solo uno se lo lleva", async () => {
+      await crear(dueno, "UNICO", { limite_total: 1 });
+      const cs = [];
+      for (let i = 0; i < 6; i++) cs.push(await nuevo(`pkc${i}`));
+      const rs = await Promise.all(cs.map(c => mandar(c, `tienda-${A.id}`, [item(cable)], { codigos: [C("UNICO")] })));
+      return espera(rs.every(r => r.status === 201) && rs.filter(r => r.json.codigo_aplicado).length === 1, rs.map(r => `${r.status} ${r.json.codigo_aplicado}`).join());
+    });
+    await prueba("COD", "un código usado no cambia de descuento ni se borra; sí se pausa", async () => {
+      const lista = (await pedir("GET", "/api/admin/codigos", { sesion: dueno })).json;
+      const u = lista.find(x => x.codigo === C("UNICO"));
+      const a = await pedir("PUT", `/api/admin/codigos/${u.id}`, { sesion: dueno, body: { ...u, valor: 90 } });
+      const b = await pedir("DELETE", `/api/admin/codigos/${u.id}`, { sesion: dueno });
+      const c = await pedir("PUT", `/api/admin/codigos/${u.id}`, { sesion: dueno, body: { ...u, activo: false } });
+      const r = await pedir("GET", `/api/admin/codigos/${u.id}/reporte`, { sesion: dueno });
+      return espera(a.status === 409 && b.status === 409 && c.status === 200 && r.json.usos === 1 && r.json.descontado === 10, `${a.status} ${b.status} ${c.texto} ${r.texto.slice(0, 120)}`);
+    });
+    await prueba("COD", "general con 2 usos por persona: dos compras el mismo día en la misma tienda, y la tercera no", async () => {
+      await crear(dueno, "DOSVECES", { limite_persona: 2 });
+      const c = await nuevo("pkdosveces");
+      const rs = [];
+      for (const n of [1, 2, 3]) rs.push((await mandar(c, `tienda-${A.id}`, [item(cable, n)], { codigos: [C("DOSVECES")] })).json);
+      return espera(rs[0].codigo_aplicado && rs[1].codigo_aplicado && !rs[2].codigo_aplicado, JSON.stringify(rs));
+    });
+    await prueba("COD", "un código usado se puede pausar aunque uno de sus productos cambie de tienda o se borre", async () => {
+      const uno = await prod(A, "Mudable", { precio: 50 });
+      await crear(dueno, "MUDABLE", { stand_id: A.id, alcance: "seleccion", productos: [uno] });
+      const c = await nuevo("pkmudable");
+      const p = await mandar(c, `tienda-${A.id}`, [item(uno)], { codigos: [C("MUDABLE")] });
+      await pedir("DELETE", `/api/admin/productos/${uno}`, { sesion: dueno });
+      const u = (await pedir("GET", "/api/admin/codigos", { sesion: dueno })).json.find(x => x.codigo === C("MUDABLE"));
+      const r = await pedir("PUT", `/api/admin/codigos/${u.id}`, { sesion: encA, body: { ...u, productos: [cable], activo: false } });
+      const d = (await pedir("GET", "/api/admin/codigos", { sesion: dueno })).json.find(x => x.id === u.id);
+      return espera(p.json.codigo_aplicado && r.status === 200 && !d.activo && !d.productos.length, `${p.texto} ${r.texto} ${JSON.stringify(d)}`);
+    });
+    await prueba("COD", "al editar el pedido se recalcula el descuento y el total no baja de 0", async () => {
+      const c = await nuevo("pkeditado");
+      const p = await mandar(c, `tienda-${A.id}`, [item(cable, 2)], { codigos: [C("TIENDA")] });
+      await pedir("POST", `/api/admin/pedidos/${p.json.id}/recibido`, { sesion: encA });
+      const r = await pedir("PUT", `/api/admin/pedidos/${p.json.id}/items`, { sesion: encA, body: { items: [item(cable, 1)] } });
+      return espera(p.json.total === 180 && r.json.total === 90 && r.json.descuento === 10, `${p.texto} ${r.texto.slice(0, 200)}`);
+    });
+    await prueba("COD", "adivinar códigos: frena a los 20 fallos y los buenos no gastan intentos", async () => {
+      const c = await nuevo("pkadivina");
+      for (let i = 0; i < 25; i++) await prueba1(c, [item(cable)], "TIENDA");
+      const bueno = await prueba1(c, [item(cable)], "TIENDA");
+      let ultimo;
+      for (let i = 0; i < 21; i++) ultimo = await prueba1(c, [item(cable)], `NO${i}`);
+      const raros = [];
+      for (const codigos of ["X", [{}], [1], Array(6).fill("ABCD"), ["A".repeat(61)]]) raros.push((await pedir("POST", "/api/carrito/precios", { sesion: comprador, body: { items: [item(cable)], codigos } })).status);
+      return espera(bueno.aplicado && ultimo.mensaje.includes("15 minutos") && raros.every(x => x === 400), `${JSON.stringify(ultimo)} ${raros}`);
+    });
+    await prueba("APA", "ocultar un producto quita el paquete de la lista, el carrito, el pedido y su foto; borrarlo lo pausa", async () => {
+      const p = await prod(A, "Temporal");
+      const r = await pedir("POST", "/api/admin/paquetes", { sesion: dueno, body: { titulo: `Apagable ${SUFIJO}`, precio: 50, imagen: PNG, items: [{ producto_id: p }, { producto_id: cable }] } });
+      const id = r.json.id;
+      const esta = async () => [(await pedir("GET", "/api/paquetes")).json.some(x => x.id === id), (await precios(comprador, [{ tipo: "paquete", id, cantidad: 1 }])).json.grupos.length > 0,
+        (await pedir("GET", `/api/promociones/${id}/imagen`)).status === 200, (await mandar(comprador, `paquete-${id}`, [{ tipo: "paquete", id, cantidad: 1 }])).status === 201];
+      const antes = (await esta()).join();
+      await pedir("PUT", `/api/admin/productos/${p}`, { sesion: dueno, body: { stand_id: A.id, tipo: "producto", nombre: "Temporal", precio: 50, stock: 100, visible: false } });
+      const oculto = (await esta()).join();
+      const borrar = await pedir("DELETE", `/api/admin/productos/${p}`, { sesion: dueno });
+      const borrado = (await esta()).join();
+      const admin = (await pedir("GET", "/api/admin/paquetes", { sesion: dueno })).json.find(x => x.id === id);
+      return espera(antes === "true,true,true,true" && oculto === "false,false,false,false" && borrado === oculto && borrar.json.pausados.length === 1 && admin.activa === false, `${antes} | ${oculto} | ${borrado} | ${borrar.texto}`);
     });
   }
 

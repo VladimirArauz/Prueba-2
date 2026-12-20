@@ -64,6 +64,7 @@
           </a>
         </li>
         <li><a class="side-link" href="/promociones.html"><span class="side-ico"><svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg></span><span class="side-text">Promociones</span></a></li>
+        <li><a class="side-link" href="/paquetes.html"><span class="side-ico"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span><span class="side-text">Paquetes</span></a></li>
         <li><a class="side-link" href="/carrito.html"><span class="side-ico"><svg class="icon" aria-hidden="true"><use href="#i-shopping-cart"></use></svg><span class="cart-pill cart-count" aria-label="productos en el carrito">0</span></span><span class="side-text">Carrito</span></a></li>
         <li><a class="side-link" href="/cuenta.html"><span class="side-ico"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg></span><span class="side-text">Mi cuenta</span></a></li>
       </ul>
@@ -118,7 +119,9 @@
           <li><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="tiendas" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-store"></use></svg><span>Tiendas</span></button></li>
           <li><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="productos" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg><span>Productos y servicios</span></button></li>
           <li><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="ofertas" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-tag"></use></svg><span>Ofertas de la tienda</span></button></li>
+          <li><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="codigos" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-ticket-percent"></use></svg><span>Códigos de descuento</span></button></li>
           <li><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="resenas" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-star"></use></svg><span>Opiniones</span><span class="cart-pill is-cero" id="nav-resenas" aria-label="opiniones sin responder">0</span></button></li>
+          <li data-solo-dueno hidden><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="paquetes" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg><span>Paquetes</span></button></li>
           <li data-solo-dueno hidden><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="promociones" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-gift"></use></svg><span>Promociones generales</span></button></li>
           <li data-solo-dueno hidden><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="usuarios" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg><span>Usuarios</span></button></li>
           <li data-solo-dueno hidden><button type="button" class="btn ghost btn-sm dash-link" data-action="panel" data-panel="bitacora" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg><span>Bitácora</span></button></li>
@@ -214,22 +217,24 @@
           <div class="form-actions" data-avisos-botones></div>
         </div>
             <h3>Pedidos enviados por WhatsApp</h3>
-            <p>Cada vez que un cliente toca "Enviar pedido por WhatsApp" se guarda aquí en proceso, con el nombre de su cuenta. Mientras está en proceso puedes cambiar las piezas o los artículos. Al marcarlo como pagado, el stock baja solo; si lo regresas a en proceso o lo cancelas, el stock vuelve.</p>
+            <p>Cada vez que un cliente toca "Enviar pedido por WhatsApp" se guarda aquí "Por confirmar", con su folio y el nombre de su cuenta. Toca "Me llegó el WhatsApp" cuando tengas su mensaje: pasa a en proceso y el cliente recibe el aviso. Mientras está en proceso puedes cambiar las piezas o los artículos. Al marcarlo como pagado, el stock baja solo; si lo regresas a en proceso o lo cancelas, el stock vuelve.</p>
             <div class="tabs dash-estados" id="pedidos-estados" role="group" aria-label="Filtrar pedidos por estado">
               <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="" aria-pressed="true">Todos</button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="por_confirmar" aria-pressed="false">Por confirmar</button>
               <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="en_proceso" aria-pressed="false">En proceso</button>
               <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="pagado" aria-pressed="false">Pagados</button>
               <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="cancelado" aria-pressed="false">Cancelados</button>
             </div>
+            <div id="pedidos-folio"></div>
             <div class="admin-table-wrap">
-              <table class="admin-table">
+              <table class="admin-table tabla-pedidos">
                 <thead><tr><th>Pedido</th><th>Cliente</th><th>Productos</th><th>Total</th><th>Estado</th><th class="col-actions">Acciones</th></tr></thead>
                 <tbody id="pedidos-tbody"></tbody>
               </table>
             </div>
             <div class="dash-paginas" id="pedidos-paginas"></div>
             <div class="form-actions" data-solo-dueno hidden>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-cancelar-viejos">Cancelar los en proceso de más de 7 días</button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-cancelar-viejos">Cancelar los pendientes de más de 7 días</button>
             </div>
           </div>
 
@@ -564,6 +569,60 @@
           </div>
         </section>
 
+        <!-- ================= CÓDIGOS DE DESCUENTO ================= -->
+        <section class="admin-panel" id="panel-codigos" hidden>
+          <div class="admin-card">
+            <h3 id="form-codigo-title">Crear código de descuento</h3>
+            <p>El cliente lo escribe en su carrito. Cada tienda acepta un solo código por pedido y los paquetes no llevan código.</p>
+            <div class="notice" id="codigo-usado" hidden><svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg><span>Este código ya se usó: puedes cambiar la descripción, las fechas y los límites, o pausarlo. Para otro descuento, crea un código nuevo.</span></div>
+            <form id="form-codigo">
+              <div class="admin-form-grid">
+                <div class="form-group"><label for="cod-codigo">Código</label><input id="cod-codigo" name="codigo" maxlength="20" placeholder="Ej. TECNO10" autocomplete="off" autocapitalize="characters" spellcheck="false" required data-fijo><span class="form-hint">De 4 a 20 letras o números, sin acentos ni espacios.</span></div>
+                <div class="form-group"><label for="cod-tienda">Tienda</label><select id="cod-tienda" name="stand_id" data-fijo></select></div>
+                <div class="form-group"><label for="cod-tipo">Tipo de descuento</label><select id="cod-tipo" name="tipo" data-fijo><option value="porcentaje">Porcentaje</option><option value="cantidad">Cantidad en pesos</option></select></div>
+                <div class="form-group"><label for="cod-valor" id="cod-valor-label">Descuento (%)</label><input id="cod-valor" name="valor" type="number" required data-fijo></div>
+                <div class="form-group"><label for="cod-alcance">Aplica a</label><select id="cod-alcance" name="alcance" data-fijo><option value="todo">Todos los productos</option><option value="seleccion">Productos o subcategorías elegidos</option></select></div>
+                <fieldset class="form-group full-width" id="cod-seleccion-group" hidden>
+                  <legend>Elige a qué aplica <span id="cod-seleccion-cuenta"></span></legend>
+                  <label class="visually-hidden" for="cod-buscar">Buscar producto o subcategoría</label>
+                  <input type="search" id="cod-buscar" placeholder="Busca un producto o una subcategoría" autocomplete="off" data-fijo>
+                  <div class="cod-seleccion" id="cod-seleccion"></div>
+                </fieldset>
+                <div class="form-group"><label for="cod-inicio">Empieza (opcional)</label><input id="cod-inicio" name="inicio" type="date"></div>
+                <div class="form-group"><label for="cod-fin">Vence (opcional)</label><input id="cod-fin" name="fin" type="date"><span class="form-hint">Vale hasta el final de ese día.</span></div>
+                <div class="form-group"><label for="cod-total">Límite total de usos (opcional)</label><input id="cod-total" name="limite_total" type="number" min="1" max="100000" step="1" placeholder="Sin límite"></div>
+                <div class="form-group"><label for="cod-persona">Usos por persona</label><input id="cod-persona" name="limite_persona" type="number" min="1" max="1000" step="1" value="1" placeholder="Sin límite"></div>
+                <div class="form-group"><label for="cod-minimo">Compra mínima en pesos (opcional)</label><input id="cod-minimo" name="minimo" type="number" min="1" step="0.50" placeholder="Sin mínimo" data-fijo><span class="form-hint">Cuenta solo los productos a los que aplica.</span></div>
+                <div class="form-group full-width"><label for="cod-desc">Descripción (solo se ve aquí)</label><input id="cod-desc" name="descripcion" maxlength="160" placeholder="Ej. Para los que vienen del cartel del metro"></div>
+                <div class="form-group full-width">
+                  <div class="check-group">
+                    <label><input type="checkbox" name="primera_compra" data-fijo> <span id="cod-primera-texto">Solo para la primera compra</span></label>
+                    <label><input type="checkbox" name="con_ofertas" data-fijo> Se suma a las ofertas de hoy</label>
+                    <label><input type="checkbox" name="activo" checked> Activo</label>
+                  </div>
+                </div>
+              </div>
+              <div class="form-actions is-fija">
+                <button type="submit" class="btn">Guardar código</button>
+                <button type="button" class="btn secondary" data-action="cancelar" data-form="codigo" hidden>Cancelar edición</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="admin-card" id="codigo-reporte" hidden></div>
+
+          <div class="admin-card">
+            <h3>Códigos registrados</h3>
+            <p id="codigos-intro"></p>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>Código</th><th>Descuento</th><th>Aplica a</th><th>Fechas</th><th>Usos</th><th>Estado</th><th class="col-actions">Acciones</th></tr></thead>
+                <tbody id="codigos-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- ================= OPINIONES DE LOS CLIENTES ================= -->
         <section class="admin-panel" id="panel-resenas" hidden>
           <div class="admin-card" id="resena-card" hidden>
@@ -599,17 +658,17 @@
           </div>
         </section>
 
-        <!-- ================= PROMOCIONES GENERALES ================= -->
+        <!-- ================= PROMOCIONES GENERALES Y PAQUETES (el mismo panel: ver mostrarPanel en necutools.js) ================= -->
         <section class="admin-panel" id="panel-promociones" hidden>
           <div class="admin-card">
             <h3 id="form-promo-title">Crear promoción de temporada</h3>
-            <p>Paquetes con precio propio que pueden juntar productos de varias tiendas (Día de Muertos, Navidad, Buen Fin). Al pedirlo, se avisa a los vendedores de cada tienda incluida.</p>
+            <p id="promo-intro"></p>
             <form id="form-promo">
               <div class="admin-form-grid">
-                <div class="form-group"><label for="promo-titulo">Título</label><input id="promo-titulo" name="titulo" maxlength="100" placeholder="Ej. Día de Muertos: playera + dulces" required></div>
+                <div class="form-group"><label for="promo-titulo" id="promo-titulo-label">Título</label><input id="promo-titulo" name="titulo" maxlength="100" placeholder="Ej. Día de Muertos: playera + dulces" required></div>
                 <div class="form-group"><label for="promo-precio">Precio del paquete (MXN)</label><input id="promo-precio" name="precio" type="number" min="1" step="0.50" required></div>
-                <div class="form-group"><label for="promo-inicio">Empieza</label><input id="promo-inicio" name="inicio" type="date" required></div>
-                <div class="form-group"><label for="promo-fin">Termina</label><input id="promo-fin" name="fin" type="date" required></div>
+                <div class="form-group"><label for="promo-inicio" id="promo-inicio-label">Empieza</label><input id="promo-inicio" name="inicio" type="date" required></div>
+                <div class="form-group"><label for="promo-fin" id="promo-fin-label">Termina</label><input id="promo-fin" name="fin" type="date" required></div>
                 <div class="form-group"><label for="promo-imagen">Imagen (hasta 1 MB)</label><input id="promo-imagen" name="imagen" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
                 <div class="form-group full-width"><label for="promo-desc">Descripción</label><textarea id="promo-desc" name="descripcion" rows="2" maxlength="600"></textarea></div>
                 <fieldset class="form-group full-width">
@@ -619,26 +678,27 @@
                     <button type="button" class="btn secondary btn-sm" data-action="promo-item-agregar"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Agregar producto al paquete</button>
                   </div>
                 </fieldset>
+                <div class="form-group full-width" id="promo-cuentas" aria-live="polite"></div>
                 <div class="form-group full-width">
                   <div class="check-group">
-                    <label><input type="checkbox" name="destacada" checked> Destacada en la portada</label>
-                    <label><input type="checkbox" name="activa" checked> Activa</label>
+                    <label><input type="checkbox" name="destacada" checked> Mostrar en la portada</label>
+                    <label><input type="checkbox" name="activa" checked> A la venta</label>
                     <label class="zona-foto-quitar" hidden><input type="checkbox" name="quitar_imagen"> Quitar la imagen</label>
                   </div>
                 </div>
               </div>
               <div class="form-actions is-fija">
-                <button type="submit" class="btn">Guardar promoción</button>
+                <button type="submit" class="btn" id="promo-guardar">Guardar promoción</button>
                 <button type="button" class="btn secondary" data-action="cancelar" data-form="promo" hidden>Cancelar edición</button>
               </div>
             </form>
           </div>
 
           <div class="admin-card">
-            <h3>Promociones registradas</h3>
+            <h3 id="promos-lista-title">Promociones registradas</h3>
             <div class="admin-table-wrap">
               <table class="admin-table">
-                <thead><tr><th>Promoción</th><th>Fechas</th><th>Precio</th><th>Incluye</th><th>Estado</th><th class="col-actions">Acciones</th></tr></thead>
+                <thead><tr><th id="promos-col">Promoción</th><th>Fechas</th><th>Precio</th><th>Incluye</th><th>Estado</th><th class="col-actions">Acciones</th></tr></thead>
                 <tbody id="promos-tbody"></tbody>
               </table>
             </div>
@@ -834,6 +894,7 @@
           <ul class="footer-links">
             <li><a href="/">Tiendas</a></li>
             <li><a href="/promociones.html">Promociones</a></li>
+            <li><a href="/paquetes.html">Paquetes</a></li>
             <li><a href="/carrito.html">Carrito</a></li>
             <li><a href="/cuenta.html">Mi cuenta</a></li>
             <li><a href="/necutools.html">Necutools</a></li>

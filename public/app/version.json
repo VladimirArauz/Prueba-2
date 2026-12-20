@@ -1,8 +1,8 @@
 {
-  "version": "3.1.0",
-  "versionCode": 19,
-  "tamano": 3016878,
-  "sha256": "d49c2cc35ca35d775042f77e47cba219d2da2b8f4bd57ce3e13f94ac0c768a61",
-  "fecha": "2026-12-14",
+  "version": "3.2.0",
+  "versionCode": 20,
+  "tamano": 3066054,
+  "sha256": "bdc33cd226d9a5e77703102355f030d38fc09737dc4024fed9a24cbd44fbca51",
+  "fecha": "2026-12-19",
   "minimo_android": "8.0"
 }

@@ -6576,3 +6576,230 @@ img.admin-thumb.foto-completa {
     padding-bottom: 24px;
   }
 }
+
+/* =========================================================
+   Paquetes, confirmación del WhatsApp y códigos de descuento
+   (plan 2026-12-19-paquetes-confirmacion-y-codigos)
+   ========================================================= */
+.paquete-lista {
+  padding-left: var(--e-4);
+  font-size: var(--letra-chica);
+}
+
+.paquete-card > p:not(.campo-estado) {
+  flex-grow: 0;
+}
+
+.paquete-card .paquete-lista {
+  flex-grow: 1;
+}
+
+.paquete-card .letrero-dates {
+  font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.paquete-card .price {
+  font-size: var(--letra-h3);
+}
+
+.paquete-colores {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.paquete-colores legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: var(--letra-chica);
+  font-weight: 600;
+}
+
+.paquete-colores .color-opcion {
+  color: var(--tinta);
+}
+
+.paquete-colores input:disabled + .color-opcion {
+  color: var(--texto-2);
+}
+
+.paquete-estado {
+  color: var(--aviso);
+  flex-grow: 0;
+}
+
+/* Sobre el letrero azul el rojo no se lee */
+.letrero-item .paquete-estado {
+  color: var(--senal);
+}
+
+/* Carrito: un envío por tienda y su estado */
+.cart-envios {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cart-envios .notice {
+  margin: 0;
+}
+
+.envio-hecho {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+}
+
+.codigo-descuento {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.codigo-entrada {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.codigo-entrada input {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.codigos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codigos-lista:empty {
+  display: none;
+}
+
+.codigo-fila {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-btn);
+  overflow-wrap: anywhere;
+}
+
+.codigo-fila > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.codigo-fila p {
+  margin: 0;
+  font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.codigo-fila .icon {
+  flex: none;
+  margin-top: 4px;
+}
+
+.codigo-fila.is-sin-aplicar > .icon {
+  color: var(--aviso);
+}
+
+/* Mis pedidos: por confirmar y avance de cada tienda */
+.status-badge.is-por_confirmar {
+  background: var(--hoja);
+  border-color: var(--tinta);
+}
+
+.pedido-por-confirmar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--linea);
+}
+
+.pedido-por-confirmar p {
+  margin: 0;
+}
+
+.pedido-por-confirmar ul,
+.pedido-avance {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--letra-chica);
+}
+
+.pedido-avance {
+  gap: 4px;
+}
+
+.pedido-avance li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Necutools: códigos y cuentas del paquete */
+.cod-seleccion {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 20rem;
+  margin-top: 8px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--linea);
+  border-radius: var(--r-btn);
+}
+
+.cod-tienda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cod-tienda p {
+  margin: 0;
+}
+
+.cod-tienda label {
+  min-height: 24px;
+}
+
+.cod-tienda[hidden],
+.cod-tienda label[hidden] {
+  display: none;
+}
+
+.promo-suma {
+  margin: 0;
+}
+
+/* Pedidos en el celular: cada uno se apila, para que "Me llegó el WhatsApp" se vea sin mover la tabla */
+@media (max-width: 640px) {
+  .tabla-pedidos,
+  .tabla-pedidos tbody,
+  .tabla-pedidos tr,
+  .tabla-pedidos td { display: block; min-width: 0; width: 100%; }
+  .tabla-pedidos thead { display: none; }
+  .tabla-pedidos tr { padding: var(--e-3) 0; border-bottom: 1px solid var(--linea); }
+  .tabla-pedidos tr:last-child { border-bottom: 0; }
+  .tabla-pedidos td { border: 0; padding: var(--e-1) var(--e-4); text-align: left; white-space: normal; }
+  .tabla-pedidos .pedido-acciones { justify-content: flex-start; }
+}

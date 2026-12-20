@@ -127,6 +127,18 @@ function diapositivaPromo(promo) {
     </article>`;
 }
 
+// Los destacados primero; la sección solo se ve si hay alguno
+async function cargarPaquetes() {
+  try {
+    const paquetes = (await api("/paquetes")).slice(0, 3);
+    if (!paquetes.length) return;
+    const grid = document.getElementById("paquetes-grid");
+    grid.innerHTML = paquetes.map(tarjetaPromocion).join("");
+    pintarMuestras(grid);
+    document.getElementById("paquetes").hidden = false;
+  } catch (e) { /* sin paquetes, la portada sigue igual */ }
+}
+
 let bannerActual = 0;
 
 function irABanner(i) {
@@ -511,8 +523,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const abajo = () => {
     if (pedidas) return;
     pedidas = true;
-    cargarMasPedidos();
-    cargarPruebaSocial();
+    // Primero los paquetes, que van arriba: si llegaran después, empujarían lo de abajo
+    cargarPaquetes().finally(() => {
+      cargarMasPedidos();
+      cargarPruebaSocial();
+    });
   };
   // Se empieza a observar ya con las tarjetas de tiendas pintadas: antes, la marca queda arriba y se pediría de una vez
   if (location.hash || q) abajo();

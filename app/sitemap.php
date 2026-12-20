@@ -2,12 +2,12 @@
 /**
  * Mapa del sitio para los buscadores (plan 2026-10-31-seo-iconos-contenido-y-legal).
  * GET /sitemap.xml (public/.htaccess lo manda a api/index.php y app/paginas.php lo atiende sin sesión ni límite).
- * Solo lo público y visible: portada, promociones, aviso de privacidad, términos, cada tienda visible y cada
+ * Solo lo público y visible: portada, promociones, paquetes, aviso de privacidad, términos, cada tienda visible y cada
  * producto o servicio visible de una tienda visible. Nada de carrito, cuenta, Necutools ni la API.
  */
 
 // Páginas fijas que se indexan (si el archivo existe en public/)
-const SITEMAP_FIJAS = ['/' => 'index.html', '/promociones.html' => 'promociones.html',
+const SITEMAP_FIJAS = ['/' => 'index.html', '/promociones.html' => 'promociones.html', '/paquetes.html' => 'paquetes.html',
     '/privacidad.html' => 'privacidad.html', '/terminos.html' => 'terminos.html'];
 
 function fecha_sitemap(?string $fecha): ?string

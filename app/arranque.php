@@ -83,6 +83,7 @@ require __DIR__ . '/correo.php';
 require __DIR__ . '/codigos.php';
 require __DIR__ . '/imagenes.php';
 require __DIR__ . '/ofertas.php';
+require __DIR__ . '/codigos_descuento.php';
 require __DIR__ . '/auth.php';
 require __DIR__ . '/clientes.php';
 require __DIR__ . '/api.php';
@@ -182,6 +183,7 @@ function atender(): void
         rutas_api();
         rutas_og_imagen();
         rutas_admin();
+        rutas_codigos_descuento();
 
         $buscar = $metodo === 'HEAD' ? 'GET' : $metodo;
         $encontrada = Rutas::buscar($buscar, $ruta);

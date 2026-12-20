@@ -91,6 +91,7 @@ async function verificarCodigo(codigo) {
       vista("nueva");
       $("nueva-password").focus();
     } else if (paso === "eliminar") {
+      guardarEnvios([]); // los mensajes llevan su nombre y sus indicaciones
       render(null);
       showToast("Eliminamos tu cuenta.");
     } else {
@@ -225,6 +226,7 @@ function render(sesion) {
     : volver.startsWith("/t/") ? "Volver a la tienda" : "Volver al producto";
   // Al recargar a medio paso de eliminar la cuenta, se retoma el código
   if (sesion.codigoPendiente && sesion.codigoPendiente.proposito === "eliminar") mostrarCodigo({ ...sesion.codigoPendiente, espera: 0 });
+  else preguntarEnvio(); // ¿quedó un WhatsApp por confirmar? (js/pedidos.js)
 }
 
 function abrirRestablecer(enfocar = true) {
@@ -311,28 +313,79 @@ function prepararValidacion() {
 }
 
 // ================= Mis pedidos (plan 2026-11-22-app-nativa-mis-pedidos-y-descarga) =================
-const ESTADO_PEDIDO = { en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
-const misPedidos = { cargando: false, ultimo: null, vistos: 0 };
+const ESTADO_PEDIDO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
+const misPedidos = { cargando: false, ultimo: null, vistos: 0, porFolio: new Map() };
 
 function fechaPedido(iso) {
   return new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// El mismo mensaje del carrito, con lo que quedó guardado (por si se envía desde otro aparato o días después)
+function mensajeDePedido(p, t) {
+  const suma = p.items.reduce((n, i) => n + (i.subtotal || 0), 0);
+  return mensajePedido({
+    folio: p.folio, paquete: p.paquete, destino: t.nombre, tiendas: p.tiendas.map(x => x.nombre), cliente: compra && compra.nombre, notas: "",
+    lineas: p.items.map(i => ({ nombre: i.color && !i.nombre.includes(`(${i.color})`) ? `${i.nombre} (${i.color})` : i.nombre, cantidad: i.cantidad, precio: i.precio ?? i.subtotal / i.cantidad,
+      base: i.subtotal, subtotal: i.subtotal, contenido: (i.contenido || []).map(c => ({ ...c, suyo: c.stand_id === t.stand_id })) })),
+    subtotal: suma, ahorro: 0, codigo: p.codigo, descuento: p.descuento, total: p.total
+  });
+}
+
+// Mientras la tienda no confirma: qué falta y qué puede hacer el cliente
+function porConfirmarHTML(p) {
+  const faltan = p.tiendas.filter(t => !t.recibido);
+  const filas = p.tiendas.map(t => {
+    const nombre = escapeHTML(t.nombre);
+    if (t.recibido) return `<li class="envio-hecho">${icon("check")}${nombre} ya confirmó</li>`;
+    return `<li>
+      <p>${t.enviado ? `${nombre} todavía no confirma que le llegó tu mensaje.` : `¿Ya le enviaste el mensaje a ${nombre}?`}</p>
+      <div class="wa-more">
+        ${t.enviado ? "" : `<button type="button" class="btn secondary btn-sm" data-action="pedido-enviado" data-folio="${escapeHTML(p.folio)}" data-stand="${Number(t.stand_id)}">${icon("check")}Ya lo envié</button>`}
+        ${t.numeros.length ? enlacesWhatsApp(t.numeros, mensajeDePedido(p, t), t.enviado ? undefined : "Abrir WhatsApp") : ""}
+      </div></li>`;
+  }).join("");
+  return `<div class="pedido-por-confirmar">
+    <p>${faltan.length > 1 || p.tiendas.length > 1 ? "Queda en proceso cuando todas las tiendas confirmen que les llegó tu mensaje." : "Queda en proceso cuando la tienda confirme que le llegó tu mensaje."}</p>
+    <ul>${filas}</ul>
+    ${faltan.length === p.tiendas.length ? `<button type="button" class="btn danger btn-sm" data-action="pedido-cancelar" data-folio="${escapeHTML(p.folio)}">${icon("x")}Cancelar pedido</button>` : ""}
+  </div>`;
+}
+
+function avanceHTML(p) {
+  if (p.estado !== "en_proceso" || p.tiendas.length < 2) return "";
+  return `<ul class="pedido-avance">${p.tiendas.map(t => `<li class="${t.listo ? "envio-hecho" : ""}">${t.listo ? icon("check") : icon("clock")}${escapeHTML(t.nombre)}: ${t.listo ? "lista su parte" : "preparando su parte"}</li>`).join("")}</ul>`;
+}
+
 function tarjetaPedido(p) {
   const estado = ESTADO_PEDIDO[p.estado] ? p.estado : "en_proceso";
   const donde = p.paquete ? `Paquete ${p.paquete}` : (p.tienda || "Tienda que ya no existe");
-  const lineas = p.items.map(i => `<li><span>${Number(i.cantidad)} × ${escapeHTML(i.nombre)}${i.color ? ` (${escapeHTML(i.color)})` : ""}</span>${i.subtotal != null ? `<span class="precio-num">${money(i.subtotal)}</span>` : ""}</li>`).join("");
-  return `<li class="card mis-pedidos-item">
+  const lineas = p.items.map(i => `<li><span>${Number(i.cantidad)} × ${escapeHTML(i.nombre)}${i.color && !i.nombre.includes(`(${i.color})`) ? ` (${escapeHTML(i.color)})` : ""}${
+    (i.contenido || []).some(c => c.color) ? `<br><span class="mis-pedidos-meta">${i.contenido.filter(c => c.color).map(c => `${escapeHTML(c.nombre)}: ${escapeHTML(c.color)}`).join(" · ")}</span>` : ""
+  }</span>${i.subtotal != null ? `<span class="precio-num">${money(i.subtotal)}</span>` : ""}</li>`).join("");
+  if (p.folio) misPedidos.porFolio.set(p.folio, p);
+  return `<li class="card mis-pedidos-item" data-pedido="${escapeHTML(p.folio || "")}">
     <div class="mis-pedidos-cabeza">
-      <h3>Pedido ${Number(p.id)}</h3>
+      <h3>Pedido ${p.folio ? `NK-${escapeHTML(p.folio)}` : Number(p.id)}</h3>
       <span class="status-badge is-${estado}">${ESTADO_PEDIDO[estado]}</span>
     </div>
     <p class="mis-pedidos-meta">${escapeHTML(donde)} · ${escapeHTML(fechaPedido(p.creado_en))}</p>
     ${p.nota ? `<p class="mis-pedidos-nota">Nota de la tienda: ${escapeHTML(p.nota)}</p>` : ""}
-    <ul class="pedido-items">${lineas}</ul>
+    <ul class="pedido-items">${lineas}${p.codigo ? `<li><span>Código ${escapeHTML(p.codigo)}</span><span class="precio-num">−${money(p.descuento)}</span></li>` : ""}</ul>
     <p class="mis-pedidos-total">Total <strong class="precio-num">${money(p.total)}</strong></p>
+    ${p.estado === "por_confirmar" && p.folio ? porConfirmarHTML(p) : avanceHTML(p)}
   </li>`;
 }
+
+function repintarPedido(p) {
+  const li = document.querySelector(`[data-pedido="${CSS.escape(p.folio)}"]`);
+  if (li) li.outerHTML = tarjetaPedido(p);
+}
+
+// "Ya lo envié", desde la tarjeta o desde la ventana que sale al volver de WhatsApp
+document.addEventListener("necutla:envios", event => {
+  const p = misPedidos.porFolio.get(event.detail.folio);
+  if (p) cargarMisPedidos(true);
+});
 
 async function cargarMisPedidos(reiniciar = false) {
   if (misPedidos.cargando) return;
@@ -373,6 +426,38 @@ document.addEventListener("subseccion", event => {
 
 Object.assign(ACCIONES, {
   "mis-pedidos-mas": () => cargarMisPedidos(),
+  "pedido-enviado": async el => {
+    const { folio, stand } = el.dataset;
+    if (leerEnvios().some(e => e.folio === folio)) return marcarEnviado(folio, stand); // también lo quita del carrito
+    botonOcupado(el);
+    try {
+      const r = await api(`/clientes/pedidos/${encodeURIComponent(folio)}/enviado`, { method: "POST", body: { stand_id: Number(stand) } });
+      const p = misPedidos.porFolio.get(folio);
+      if (!p) return;
+      if (r.estado !== p.estado) return cargarMisPedidos(true);
+      p.tiendas.find(t => t.stand_id === Number(stand)).enviado = true;
+      repintarPedido(p);
+    } catch (error) {
+      botonListo(el);
+      avisarError(error.message);
+    }
+  },
+  "pedido-cancelar": async el => {
+    const { folio } = el.dataset;
+    if (!(await confirmar({ tipo: "peligro", titulo: "¿Cancelar este pedido?",
+      mensaje: "Si ya le escribiste a la tienda, avísale también por WhatsApp.", aceptar: "Cancelar pedido" }))) return;
+    botonOcupado(el);
+    try {
+      await api(`/clientes/pedidos/${encodeURIComponent(folio)}/cancelar`, { method: "POST" });
+      olvidarEnvio(folio);
+      showToast("Pedido cancelado.");
+    } catch (error) {
+      botonListo(el);
+      avisarError(error.message);
+      if (error.status !== 409) return;
+    }
+    cargarMisPedidos(true);
+  },
   "codigo-volver": () => volverDelCodigo(),
   "codigo-reenviar": async el => {
     botonOcupado(el);

@@ -222,7 +222,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   items           JSON NOT NULL,
   total           DECIMAL(10,2) NOT NULL,
   piezas          SMALLINT NOT NULL,
-  estado          VARCHAR(12) NOT NULL DEFAULT 'en_proceso',
+  estado          VARCHAR(15) NOT NULL DEFAULT 'en_proceso',
   nota            VARCHAR(200),
   creado_en       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   actualizado_en  DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -234,7 +234,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
   KEY pedidos_promocion_idx (promocion_id),
   CONSTRAINT pedidos_stand_fk FOREIGN KEY (stand_id) REFERENCES stands (id) ON DELETE SET NULL,
   CONSTRAINT pedidos_promocion_fk FOREIGN KEY (promocion_id) REFERENCES promociones (id) ON DELETE SET NULL,
-  CONSTRAINT pedidos_estado_check2 CHECK (estado IN ('en_proceso', 'pagado', 'cancelado')),
+  CONSTRAINT pedidos_estado_check3 CHECK (estado IN ('por_confirmar', 'en_proceso', 'pagado', 'cancelado')),
   CONSTRAINT pedidos_piezas_check CHECK (piezas > 0),
   CONSTRAINT pedidos_total_check CHECK (total >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -333,10 +333,12 @@ ALTER TABLE producto_colores ADD CONSTRAINT IF NOT EXISTS producto_colores_stock
 
 -- Estados: pendiente → en_proceso, vendido → pagado
 ALTER TABLE pedidos DROP CONSTRAINT IF EXISTS pedidos_estado_check;
+ALTER TABLE pedidos DROP CONSTRAINT IF EXISTS pedidos_estado_check2;
 UPDATE pedidos SET estado = 'en_proceso' WHERE estado = 'pendiente';
 UPDATE pedidos SET estado = 'pagado' WHERE estado = 'vendido';
-ALTER TABLE pedidos ALTER COLUMN estado SET DEFAULT 'en_proceso';
-ALTER TABLE pedidos ADD CONSTRAINT IF NOT EXISTS pedidos_estado_check2 CHECK (estado IN ('en_proceso', 'pagado', 'cancelado'));
+ALTER TABLE pedidos MODIFY estado VARCHAR(15) NOT NULL DEFAULT 'en_proceso'; -- 12 no alcanzaba para 'por_confirmar'
+-- por_confirmar (2026-12-19): se tocó enviar, pero la tienda todavía no dice que le llegó el WhatsApp
+ALTER TABLE pedidos ADD CONSTRAINT IF NOT EXISTS pedidos_estado_check3 CHECK (estado IN ('por_confirmar', 'en_proceso', 'pagado', 'cancelado'));
 
 -- Artículos de cada pedido (se editan mientras el pedido está en proceso). pedidos.items se sigue llenando.
 CREATE TABLE IF NOT EXISTS pedido_items (
@@ -571,3 +573,118 @@ CREATE TABLE IF NOT EXISTS resenas_ocultas (
   CONSTRAINT resenas_ocultas_producto_fk FOREIGN KEY (producto_id) REFERENCES productos (id) ON DELETE CASCADE,
   CONSTRAINT resenas_ocultas_cliente_fk FOREIGN KEY (cliente_id) REFERENCES clientes (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ================= Paquetes, confirmación del WhatsApp y códigos de descuento (2026-12-19) =================
+-- Plan 2026-12-19-paquetes-confirmacion-y-codigos. El estado 'por_confirmar' está arriba, con los demás estados.
+
+-- Un paquete es una promoción sin fechas obligatorias. Las de temporada siguen llevando inicio y fin.
+ALTER TABLE promociones ADD COLUMN IF NOT EXISTS clase VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'temporada' AFTER id;
+ALTER TABLE promociones MODIFY inicio DATE NULL;
+ALTER TABLE promociones MODIFY fin DATE NULL;
+ALTER TABLE promociones ADD CONSTRAINT IF NOT EXISTS promociones_clase_check CHECK (
+  clase = 'paquete' OR (clase = 'temporada' AND inicio IS NOT NULL AND fin IS NOT NULL));
+
+-- Códigos de descuento. stand_id NULL = general (solo los crean los dueños). alcance 'seleccion' = solo lo que diga
+-- codigo_aplica; si se borra todo lo elegido, el código no aplica a nada (nunca pasa a ser de toda la tienda).
+CREATE TABLE IF NOT EXISTS codigos (
+  id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  codigo          VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  stand_id        INT UNSIGNED,
+  descripcion     VARCHAR(160) NOT NULL DEFAULT '',
+  tipo            VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  valor           DECIMAL(10,2) NOT NULL,
+  alcance         VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'todo',
+  minimo          DECIMAL(10,2),
+  limite_total    INT UNSIGNED,
+  limite_persona  INT UNSIGNED DEFAULT 1,
+  inicio          DATE,
+  fin             DATE,
+  primera_compra  BOOLEAN NOT NULL DEFAULT FALSE,
+  con_ofertas     BOOLEAN NOT NULL DEFAULT FALSE,
+  activo          BOOLEAN NOT NULL DEFAULT TRUE,
+  creado_por      INT UNSIGNED,
+  creado_en       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  actualizado_en  DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY codigos_codigo_idx (codigo),
+  KEY codigos_stand_idx (stand_id),
+  KEY codigos_creado_por_idx (creado_por),
+  CONSTRAINT codigos_stand_fk FOREIGN KEY (stand_id) REFERENCES stands (id) ON DELETE CASCADE,
+  CONSTRAINT codigos_admin_fk FOREIGN KEY (creado_por) REFERENCES admins (id) ON DELETE SET NULL,
+  CONSTRAINT codigos_tipo_check CHECK (tipo IN ('porcentaje', 'cantidad')),
+  CONSTRAINT codigos_valor_check CHECK (valor > 0 AND (tipo <> 'porcentaje' OR valor <= 90)),
+  CONSTRAINT codigos_alcance_check CHECK (alcance IN ('todo', 'seleccion')),
+  CONSTRAINT codigos_fechas_check CHECK (inicio IS NULL OR fin IS NULL OR fin >= inicio)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS codigo_aplica (
+  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  codigo_id        INT UNSIGNED NOT NULL,
+  producto_id      INT UNSIGNED,
+  subcategoria_id  INT UNSIGNED,
+  PRIMARY KEY (id),
+  UNIQUE KEY codigo_aplica_producto_idx (codigo_id, producto_id),
+  UNIQUE KEY codigo_aplica_subcategoria_idx (codigo_id, subcategoria_id),
+  KEY codigo_aplica_prod_idx (producto_id),
+  KEY codigo_aplica_sub_idx (subcategoria_id),
+  CONSTRAINT codigo_aplica_codigo_fk FOREIGN KEY (codigo_id) REFERENCES codigos (id) ON DELETE CASCADE,
+  CONSTRAINT codigo_aplica_producto_fk FOREIGN KEY (producto_id) REFERENCES productos (id) ON DELETE CASCADE,
+  CONSTRAINT codigo_aplica_subcategoria_fk FOREIGN KEY (subcategoria_id) REFERENCES subcategorias (id) ON DELETE CASCADE,
+  CONSTRAINT codigo_aplica_uno_check CHECK ((producto_id IS NULL) <> (subcategoria_id IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Cada vez que alguien usa un código. Uno general puede repartirse en varios pedidos (uno por tienda, en 24 horas) y
+-- cuenta como un solo uso. Si cuenta o no para los límites sale del estado de sus pedidos (app/codigos_descuento.php).
+CREATE TABLE IF NOT EXISTS codigo_usos (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  codigo_id   INT UNSIGNED NOT NULL,
+  cliente_id  INT UNSIGNED,
+  creado_en   DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  KEY codigo_usos_codigo_idx (codigo_id, cliente_id, creado_en),
+  KEY codigo_usos_cliente_idx (cliente_id),
+  CONSTRAINT codigo_usos_codigo_fk FOREIGN KEY (codigo_id) REFERENCES codigos (id) ON DELETE CASCADE,
+  CONSTRAINT codigo_usos_cliente_fk FOREIGN KEY (cliente_id) REFERENCES clientes (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Folio que va en el mensaje de WhatsApp (NK-XXXXXXXX; NULL = pedido de antes). total ya lleva restado el descuento.
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS folio CHAR(8) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER id;
+ALTER TABLE pedidos ADD UNIQUE KEY IF NOT EXISTS pedidos_folio_idx (folio);
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS codigo_uso_id INT UNSIGNED NULL;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS codigo VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NULL;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS descuento DECIMAL(10,2) NOT NULL DEFAULT 0;
+ALTER TABLE pedidos ADD INDEX IF NOT EXISTS pedidos_codigo_uso_idx (codigo_uso_id);
+ALTER TABLE pedidos ADD CONSTRAINT pedidos_codigo_uso_fk FOREIGN KEY IF NOT EXISTS (codigo_uso_id) REFERENCES codigo_usos (id) ON DELETE SET NULL;
+ALTER TABLE pedidos ADD CONSTRAINT IF NOT EXISTS pedidos_descuento_check CHECK (descuento >= 0);
+
+-- Las tiendas de cada pedido (una, o varias si es un paquete): quién dice que lo envió, a quién le llegó y qué está listo
+CREATE TABLE IF NOT EXISTS pedido_tiendas (
+  pedido_id         INT UNSIGNED NOT NULL,
+  stand_id          INT UNSIGNED NOT NULL,
+  cliente_envio_en  DATETIME(6),
+  recibido_en       DATETIME(6),
+  recibido_por      INT UNSIGNED,
+  listo_en          DATETIME(6),
+  listo_por         INT UNSIGNED,
+  PRIMARY KEY (pedido_id, stand_id),
+  KEY pedido_tiendas_stand_idx (stand_id),
+  KEY pedido_tiendas_recibido_idx (recibido_por),
+  KEY pedido_tiendas_listo_idx (listo_por),
+  CONSTRAINT pedido_tiendas_pedido_fk FOREIGN KEY (pedido_id) REFERENCES pedidos (id) ON DELETE CASCADE,
+  CONSTRAINT pedido_tiendas_stand_fk FOREIGN KEY (stand_id) REFERENCES stands (id) ON DELETE CASCADE,
+  CONSTRAINT pedido_tiendas_recibido_fk FOREIGN KEY (recibido_por) REFERENCES admins (id) ON DELETE SET NULL,
+  CONSTRAINT pedido_tiendas_listo_fk FOREIGN KEY (listo_por) REFERENCES admins (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Una sola vez: las tiendas de los pedidos de antes. Los que no están cancelados ya se daban por recibidos.
+INSERT IGNORE INTO pedido_tiendas (pedido_id, stand_id, recibido_en)
+SELECT pe.id, x.stand_id, IF(pe.estado = 'cancelado', NULL, pe.creado_en)
+FROM pedidos pe
+JOIN (
+  SELECT id AS pedido_id, stand_id FROM pedidos WHERE stand_id IS NOT NULL
+  UNION
+  SELECT pe2.id, p.stand_id FROM pedidos pe2 JOIN promocion_items i ON i.promocion_id = pe2.promocion_id
+  JOIN productos p ON p.id = i.producto_id WHERE pe2.stand_id IS NULL
+) x ON x.pedido_id = pe.id
+WHERE NOT EXISTS (SELECT 1 FROM migraciones WHERE nombre = 'pedido-tiendas-2026-12-19');
+INSERT IGNORE INTO migraciones (nombre) VALUES ('pedido-tiendas-2026-12-19');

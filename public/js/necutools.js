@@ -13,16 +13,16 @@ const NOMBRES_ICONOS = {
 };
 const NOMBRE_TIPO_OFERTA = { porcentaje: "Descuento", precio_especial: "Precio especial", dos_por_uno: "2x1" };
 const NOMBRE_CLASE_OFERTA = { semanal: "Semanal", temporada: "De temporada", remate: "Remate" };
-const NOMBRE_ESTADO = { en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
+const NOMBRE_ESTADO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
 const TITULOS_PANEL = {
   resumen: "Resumen", pedidos: "Pedidos", tiendas: "Tiendas", productos: "Productos y servicios",
   ofertas: "Ofertas de la tienda", resenas: "Opiniones", promociones: "Promociones generales",
-  usuarios: "Usuarios", bitacora: "Bitácora", cuenta: "Mi cuenta"
+  paquetes: "Paquetes", codigos: "Códigos de descuento", usuarios: "Usuarios", bitacora: "Bitácora", cuenta: "Mi cuenta"
 };
 
 const NOMBRE_TABLA = {
   tiendas: "Tienda", subcategorias: "Subcategoría", productos: "Producto", ofertas: "Oferta", opiniones: "Opinión",
-  promociones: "Promoción", usuarios: "Usuario", pedidos: "Pedido", sesiones: "Sesión",
+  promociones: "Promoción", paquetes: "Paquete", codigos: "Código", usuarios: "Usuario", pedidos: "Pedido", pedido_items: "Pedido", sesiones: "Sesión",
   producto_colores: "Color", producto_fotos: "Foto de producto", producto_color_fotos: "Foto de color"
 };
 
@@ -32,6 +32,7 @@ const st = {
   resumen: null,
   pedidos: { pedidos: [], pagina: 1, paginas: 1, total: 0, pendientes: 0 },
   pedidosEstado: "",
+  pedidosFolio: "",
   pedidosPagina: 1,
   editorPedido: null,
   bitacora: { registros: [], pagina: 1, paginas: 1, total: 0 },
@@ -43,10 +44,13 @@ const st = {
   ofertas: [],
   resenas: [],
   promos: [],
+  paquetes: [],
+  codigos: [],
+  clasePromo: "promos", // qué muestra el panel compartido: "promos" o "paquetes"
   usuarios: [],
   productoSucio: false,
   carrusel: "base",
-  editando: { tienda: null, producto: null, color: null, oferta: null, resena: null, promo: null, usuario: null }
+  editando: { tienda: null, producto: null, color: null, oferta: null, resena: null, promo: null, codigo: null, usuario: null }
 };
 
 const $ = id => document.getElementById(id);
@@ -402,7 +406,10 @@ async function cerrarSesion() {
 
 function mostrarPanel(panel) {
   st.panel = panel;
-  document.querySelectorAll(".admin-panel").forEach(sec => { sec.hidden = sec.id !== `panel-${panel}`; });
+  // Promociones y Paquetes son el mismo panel con otros textos
+  if (panel === "promociones" || panel === "paquetes") elegirClasePromo(panel === "paquetes" ? "paquetes" : "promos");
+  const seccion = panel === "paquetes" ? "promociones" : panel;
+  document.querySelectorAll(".admin-panel").forEach(sec => { sec.hidden = sec.id !== `panel-${seccion}`; });
   document.querySelectorAll('#admin-tabs [data-action="panel"]').forEach(btn => {
     const activo = btn.dataset.panel === panel;
     btn.setAttribute("aria-pressed", String(activo));
@@ -453,13 +460,13 @@ async function cargarTodo() {
   renovarAvisos("admin");
   pintarEsqueletosDash();
   try {
-    const [iconos, tiendas, productos, ofertas, resenas, resumen, pedidos] = await Promise.all([
+    const [iconos, tiendas, productos, ofertas, resenas, codigos, resumen, pedidos] = await Promise.all([
       api("/admin/iconos"), api("/admin/tiendas"), api("/admin/productos"), api("/admin/ofertas"), api("/admin/resenas"),
-      api(rutaResumen()), api(rutaPedidos())
+      api("/admin/codigos"), api(rutaResumen()), api(rutaPedidos())
     ]);
-    Object.assign(st, { iconos, tiendas, productos, ofertas, resenas, resumen, pedidos });
+    Object.assign(st, { iconos, tiendas, productos, ofertas, resenas, codigos, resumen, pedidos });
     if (esDueno()) {
-      [st.promos, st.usuarios] = await Promise.all([api("/admin/promociones"), api("/admin/usuarios")]);
+      [st.promos, st.paquetes, st.usuarios] = await Promise.all([api("/admin/promociones"), api("/admin/paquetes"), api("/admin/usuarios")]);
     }
   } catch (error) {
     $("resumen-kpis").innerHTML = "";
@@ -473,7 +480,7 @@ async function cargarTodo() {
 // El resumen se recarga siempre: sus pendientes dependen de productos, ofertas y opiniones
 async function recargar(...que) {
   const rutas = { tiendas: "/admin/tiendas", productos: "/admin/productos", ofertas: "/admin/ofertas", resenas: "/admin/resenas",
-    promos: "/admin/promociones", usuarios: "/admin/usuarios", resumen: rutaResumen(), pedidos: rutaPedidos() };
+    promos: "/admin/promociones", paquetes: "/admin/paquetes", codigos: "/admin/codigos", usuarios: "/admin/usuarios", resumen: rutaResumen(), pedidos: rutaPedidos() };
   if (!que.includes("resumen")) que.push("resumen");
   const datos = await Promise.all(que.map(clave => api(rutas[clave])));
   que.forEach((clave, i) => { st[clave] = datos[i]; });
@@ -491,6 +498,7 @@ function renderTodo({ animar = false } = {}) {
   renderProductos();
   renderOfertas();
   renderResenas();
+  renderCodigos();
   if (esDueno()) {
     renderPromos();
     renderUsuarios();
@@ -507,6 +515,7 @@ function rutaPedidos() {
   const params = new URLSearchParams({ pagina: st.pedidosPagina });
   if ($("dash-tienda").value) params.set("tienda", $("dash-tienda").value);
   if (st.pedidosEstado) params.set("estado", st.pedidosEstado);
+  if (st.pedidosFolio) params.set("folio", st.pedidosFolio);
   return `/admin/pedidos?${params}`;
 }
 
@@ -597,7 +606,7 @@ function renderResumen({ animar = false } = {}) {
 
   const t = r.por_hacer;
   const tareas = [
-    [t.pedidos_pendientes, "pedidos", "pedido en proceso", "pedidos en proceso"],
+    [t.pedidos_pendientes, "pedidos", "pedido pendiente", "pedidos pendientes"],
     [t.opiniones_sin_responder, "resenas", "opinión sin responder", "opiniones sin responder"],
     [t.sin_foto, "productos", "producto con imagen de ejemplo", "productos con imagen de ejemplo"],
     [t.texto_ejemplo, "productos", "producto con texto de ejemplo", "productos con texto de ejemplo"],
@@ -680,17 +689,23 @@ function renderPedidos() {
     btn.setAttribute("aria-pressed", String(activo));
   });
   const { pedidos, pagina, paginas, total } = st.pedidos;
-  $("pedidos-tbody").innerHTML = pedidos.length ? pedidos.map(p => `
+  $("pedidos-folio").innerHTML = st.pedidosFolio ? `
+    <div class="notice">${icon("receipt")}<div>
+      <span>${pedidos.length ? `Este es el pedido NK-${escapeHTML(st.pedidosFolio)} del mensaje de WhatsApp.` : `El pedido NK-${escapeHTML(st.pedidosFolio)} no está en tus tiendas. Si el cliente lo acaba de enviar, vuelve a cargar la página en un momento; también puede ser de otra tienda.`}</span>
+      <div class="wa-more"><button type="button" class="btn secondary btn-sm" data-action="pedidos-sin-folio">Ver todos los pedidos</button></div>
+    </div></div>` : "";
+  $("pedidos-tbody").innerHTML = st.pedidosFolio && !pedidos.length ? "" : pedidos.length ? pedidos.map(p => `
     <tr>
       <td>
         <div class="cell-title">Pedido ${p.id}</div>
+        ${p.folio ? `<div class="cell-sub">NK-${escapeHTML(p.folio)}</div>` : ""}
         <div class="cell-sub">${escapeHTML(fechaPedido(p.creado_en))}</div>
         <div class="cell-sub">${escapeHTML(tiendaPedido(p))}</div>
       </td>
       <td>${escapeHTML(p.cliente || "Sin cuenta")}</td>
-      <td><ul class="pedido-items">${p.items.map(i => `<li>${i.cantidad} × ${escapeHTML(i.nombre)}${p.estado === "en_proceso" ? avisoStock(i) : ""}</li>`).join("")}</ul></td>
-      <td class="cell-price">${money(p.total)}<div class="cell-sub">${p.piezas} ${p.piezas === 1 ? "pieza" : "piezas"}</div></td>
-      <td>${estadoPedido(p.estado)}${p.nota ? `<div class="pedido-nota">${escapeHTML(p.nota)}</div>` : ""}</td>
+      <td><ul class="pedido-items">${p.items.map(i => `<li>${i.cantidad} × ${escapeHTML(i.nombre)}${contenidoPaquete(i)}${p.estado === "en_proceso" || p.estado === "por_confirmar" ? avisoStock(i) : ""}</li>`).join("")}</ul></td>
+      <td class="cell-price">${money(p.total)}<div class="cell-sub">${p.piezas} ${p.piezas === 1 ? "pieza" : "piezas"}</div>${p.codigo ? `<div class="cell-sub">Código ${escapeHTML(p.codigo)}: −${money(p.descuento)}</div>` : ""}</td>
+      <td>${estadoPedido(p.estado)}${avancePedido(p)}${p.nota ? `<div class="pedido-nota">${escapeHTML(p.nota)}</div>` : ""}</td>
       <td class="col-actions"><div class="pedido-acciones">${accionesPedido(p)}</div></td>
     </tr>`).join("") : filaVacia(6, st.pedidosEstado
       ? "No hay pedidos con este estado."
@@ -699,6 +714,12 @@ function renderPedidos() {
     <button type="button" class="btn secondary btn-sm" data-action="pedidos-pagina" data-pagina="${pagina - 1}" ${pagina <= 1 ? "disabled" : ""}>${icon("arrow-left")}Anteriores</button>
     <span>Página ${pagina} de ${paginas} · ${total} pedidos</span>
     <button type="button" class="btn secondary btn-sm" data-action="pedidos-pagina" data-pagina="${pagina + 1}" ${pagina >= paginas ? "disabled" : ""}>Siguientes${icon("chevron-right")}</button>` : "";
+}
+
+function quitarFolio() {
+  if (!st.pedidosFolio) return;
+  st.pedidosFolio = "";
+  history.replaceState(null, "", "/necutools.html?seccion=pedidos");
 }
 
 async function cargarPedidos() {
@@ -725,18 +746,65 @@ function avisoStock(i) {
   return "";
 }
 
-// Un solo botón principal por pedido: "Marcar como pagado" mientras está en proceso
+// Lo que lleva cada paquete, con el color que eligió el cliente
+function contenidoPaquete(i) {
+  if (i.tipo !== "paquete" || !i.contenido) return "";
+  return `<div class="cell-sub">${i.contenido.map(c => {
+    const color = c.color_id && c.colores.find(x => x.id === c.color_id);
+    return `${c.cantidad} × ${escapeHTML(c.nombre)}${color ? ` (${escapeHTML(color.nombre)})` : ""}`;
+  }).join(", ")}</div>`;
+}
+
+// Debajo del estado: si el cliente dice que lo envió y, en los paquetes, cómo va cada tienda
+function avancePedido(p) {
+  if (p.estado !== "por_confirmar" && p.estado !== "en_proceso") return "";
+  if (p.tiendas.length < 2) {
+    return p.estado === "por_confirmar" && p.tiendas[0] && p.tiendas[0].enviado_en ? `<div class="pedido-nota">El cliente dice que lo envió</div>` : "";
+  }
+  return p.tiendas.map(t => `<div class="pedido-nota">${escapeHTML(t.nombre)}: ${t.listo_en ? "su parte está lista" : t.recibido_en ? "le llegó el WhatsApp"
+    : t.enviado_en ? "falta confirmar (el cliente dice que lo envió)" : "falta confirmar"}</div>`).join("");
+}
+
+// Confirmar y "mi parte está lista" son por tienda; un dueño maneja todas y las ve por su nombre
+function botonesTienda(p, accion, texto, faltan, clase) {
+  return faltan.map(t => `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-tienda" data-paso="${accion}" data-id="${p.id}" data-stand="${t.stand_id}">${icon("check")}${
+    escapeHTML(p.tiendas.length > 1 ? `${accion === "listo" ? "Parte lista:" : "Llegó a"} ${t.nombre}` : texto)}</button>`).join("");
+}
+
+// Un solo botón principal por pedido: "Me llegó el WhatsApp" mientras está por confirmar y "Marcar como pagado" en proceso
 function accionesPedido(p) {
   const boton = (estado, clase, texto, icono = "") =>
     `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-estado" data-id="${p.id}" data-estado="${estado}">${icono ? icon(icono) : ""}${texto}</button>`;
   const nota = `<button type="button" class="btn secondary btn-sm btn-icon" data-action="pedido-nota" data-id="${p.id}" aria-label="Agregar nota al pedido ${p.id}" title="Agregar nota">${icon("pencil")}</button>`;
+  const mias = p.tiendas.filter(t => t.mia);
+  if (p.estado === "por_confirmar") {
+    const faltan = mias.filter(t => !t.recibido_en);
+    return botonesTienda(p, "recibido", "Me llegó el WhatsApp", faltan.slice(0, 1), "") + botonesTienda(p, "recibido", "Me llegó el WhatsApp", faltan.slice(1), "secondary")
+      + (p.puede_cobrar ? `${p.stand_id ? boton("pagado", "secondary", "Marcar como pagado") : ""}${boton("cancelado", "danger", "Cancelar pedido")}${nota}` : "");
+  }
+  const listas = p.estado === "en_proceso" && p.tiendas.length > 1 ? botonesTienda(p, "listo", "Mi parte está lista", mias.filter(t => !t.listo_en), "secondary") : "";
+  if (!p.puede_cobrar) return listas || `<span class="cell-sub">Lo cobra un dueño</span>`;
   if (p.estado === "en_proceso") {
-    return `${boton("pagado", "", "Marcar como pagado", "check")}
+    return `${boton("pagado", "", "Marcar como pagado", "check")}${listas}
       <button type="button" class="btn secondary btn-sm" data-action="pedido-editar" data-id="${p.id}">${icon("clipboard-list")}Editar pedido</button>
       ${boton("cancelado", "danger", "Cancelar pedido")}${nota}`;
   }
   if (p.estado === "pagado") return `${boton("en_proceso", "secondary", "Regresar a en proceso", "arrow-left")}${boton("cancelado", "danger", "Cancelar pedido")}${nota}`;
   return `${boton("en_proceso", "secondary", "Reabrir pedido", "arrow-left")}${nota}`;
+}
+
+async function pasoTienda(boton) {
+  const { id, stand, paso } = boton.dataset;
+  botonOcupado(boton);
+  try {
+    const r = await api(`/admin/pedidos/${id}/${paso}`, { method: "POST", body: { stand_id: Number(stand) } });
+    await recargar("pedidos");
+    if (paso === "listo") showToast(r.faltan ? "Anotado. Faltan las otras tiendas." : "Listas todas las partes del paquete. Le avisamos al cliente.");
+    else showToast(r.faltan ? "Anotado. Falta que confirmen las otras tiendas." : `Pedido ${id} en proceso. Le avisamos al cliente.`);
+  } catch (error) {
+    botonListo(boton);
+    manejarError(error);
+  }
 }
 
 async function guardarPedido(id, cambios, aviso) {
@@ -1474,12 +1542,13 @@ async function guardarProducto(event) {
 async function borrarProducto(id) {
   const p = st.productos.find(x => x.id === id);
   if (!p || !(await confirmar({ tipo: "peligro", titulo: `¿Eliminar "${p.nombre}"?`,
-    mensaje: "También se quita de sus ofertas y promociones. No se puede deshacer.", aceptar: p.tipo === "servicio" ? "Eliminar servicio" : "Eliminar producto" }))) return;
+    mensaje: "También se quita de sus ofertas, y los paquetes y promociones que lo llevan se pausan. No se puede deshacer.", aceptar: p.tipo === "servicio" ? "Eliminar servicio" : "Eliminar producto" }))) return;
   try {
-    await api(`/admin/productos/${p.id}`, { method: "DELETE" });
+    const r = await api(`/admin/productos/${p.id}`, { method: "DELETE" });
     if (st.editando.producto && st.editando.producto.id === p.id) cancelarProducto();
-    await recargar("productos", "tiendas", "ofertas", ...(esDueno() ? ["promos"] : []));
-    showToast(`Eliminado: ${p.nombre}`);
+    await recargar("productos", "tiendas", "ofertas", "codigos", ...(esDueno() ? ["promos", "paquetes"] : []));
+    const pausados = r && r.pausados ? r.pausados.length : 0;
+    showToast(`Eliminado: ${p.nombre}${pausados ? `. Se ${pausados === 1 ? "pausó 1 paquete o promoción que lo llevaba" : `pausaron ${pausados} paquetes o promociones que lo llevaban`}` : ""}`);
   } catch (error) {
     manejarError(error);
   }
@@ -1726,6 +1795,60 @@ function hoyISO() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date());
 }
 
+// Textos y ruta de cada uso del panel compartido. Los paquetes son productos que se venden juntos, con o sin fechas.
+const CLASES_PROMO = {
+  promos: {
+    ruta: "/admin/promociones", crear: "Crear promoción de temporada", editar: "Editar promoción", guardar: "Guardar promoción", nombre: "Título", lista: "Promociones registradas",
+    columna: "Promoción", ejemplo: "Ej. Día de Muertos: playera + dulces", solo: "Solo en Promociones", vacia: "Todavía no hay promociones. Crea la primera con el formulario de arriba.",
+    intro: "Productos juntos a un precio especial por una temporada (Día de Muertos, Navidad, Buen Fin). Al pedirla, se manda un WhatsApp a cada tienda incluida.",
+    creada: "Promoción creada", editada: "Promoción actualizada", borrada: "Promoción eliminada", borrar: "Eliminar promoción", pregunta: "la promoción", donde: "Promociones"
+  },
+  paquetes: {
+    ruta: "/admin/paquetes", crear: "Crear paquete", editar: "Editar paquete", guardar: "Guardar paquete", nombre: "Nombre del paquete", lista: "Paquetes registrados",
+    columna: "Paquete", ejemplo: "Ej. Cable USB-C + gomitas", solo: "Solo en Paquetes", vacia: "Todavía no hay paquetes. Crea el primero con el formulario de arriba.",
+    intro: "Junta de 2 a 10 productos, de una o varias tiendas, con un precio propio. Si un producto tiene colores, el cliente los elige. Al pedirlo, se manda un WhatsApp a cada tienda incluida.",
+    creada: "Paquete creado", editada: "Paquete actualizado", borrada: "Paquete eliminado", borrar: "Eliminar paquete", pregunta: "el paquete", donde: "Paquetes"
+  }
+};
+const clasePromo = () => CLASES_PROMO[st.clasePromo];
+
+function elegirClasePromo(clase) {
+  const cambia = st.clasePromo !== clase;
+  st.clasePromo = clase;
+  const c = clasePromo();
+  const opcional = clase === "paquetes" ? " (opcional)" : "";
+  $("promo-intro").textContent = c.intro;
+  $("promo-titulo-label").textContent = c.nombre;
+  $("promo-titulo").placeholder = c.ejemplo;
+  $("promo-inicio-label").textContent = `Empieza${opcional}`;
+  $("promo-fin-label").textContent = `Termina${opcional}`;
+  $("promo-inicio").required = $("promo-fin").required = clase !== "paquetes";
+  $("promo-guardar").textContent = c.guardar;
+  $("promos-lista-title").textContent = c.lista;
+  $("promos-col").textContent = c.columna;
+  if (cambia || !$("form-promo-title").dataset.lista) cancelarPromo();
+  $("form-promo-title").dataset.lista = "1";
+  if (st.sesion && esDueno() && st.tiendas.length) renderPromos();
+}
+
+// Suma a precio normal, ahorro y avisos que conviene ver antes de guardar
+function pintarCuentasPromo() {
+  const filas = [...document.querySelectorAll("#promo-items .pack-row")].map(f => ({
+    p: st.productos.find(x => x.id === Number(f.querySelector('[data-item="producto"]').value)), n: Number(f.querySelector('[data-item="cantidad"]').value) || 1
+  })).filter(x => x.p);
+  const suma = filas.reduce((t, { p, n }) => t + (p.precio_modo === "fijo" ? p.precio * n : 0), 0);
+  const precio = Number($("promo-precio").value);
+  const tiendas = [...new Set(filas.map(x => x.p.stand_id))].map(tiendaPorId).filter(Boolean);
+  const avisos = [];
+  tiendas.filter(t => !(t.whatsapp || []).length).forEach(t => avisos.push(`${t.nombre} no tiene números de WhatsApp propios: captúralos en Tiendas.`));
+  if (precio > 0 && suma > 0 && precio >= suma) avisos.push("El precio no es menor que comprarlos por separado.");
+  const ocultos = filas.filter(x => !x.p.visible).map(x => x.p.nombre);
+  if (ocultos.length) avisos.push(`No se podrá pedir mientras esté oculto: ${ocultos.join(", ")}.`);
+  $("promo-cuentas").innerHTML = filas.length ? `
+    <p class="promo-suma">Por separado cuestan <strong>${money(suma)}</strong>${precio > 0 && precio < suma ? `. El cliente ahorra <strong>${money(suma - precio)}</strong>` : ""}.</p>
+    ${avisos.map(a => `<p class="campo-estado">${icon("circle-alert")}${escapeHTML(a)}</p>`).join("")}` : "";
+}
+
 function filaItemPaquete(item = {}) {
   const opciones = st.tiendas.map(t => {
     const productos = st.productos.filter(p => p.stand_id === t.id && p.tipo === "producto");
@@ -1733,7 +1856,7 @@ function filaItemPaquete(item = {}) {
     return `<optgroup label="${escapeHTML(t.nombre)}">${productos.map(p =>
       `<option value="${p.id}"${item.producto_id === p.id ? " selected" : ""}>${escapeHTML(p.nombre)} (${money(p.precio)})</option>`).join("")}</optgroup>`;
   }).join("");
-  const n = document.querySelectorAll("#promo-items .pack-row").length + 1;
+  const n = ++filaItemPaquete.n; // único aunque se quiten filas
   return `
     <div class="pack-row">
       <div class="form-group"><label class="visually-hidden" for="pack-p-${n}">Producto</label><select id="pack-p-${n}" data-item="producto" required><option value="">Elige un producto</option>${opciones}</select></div>
@@ -1742,44 +1865,57 @@ function filaItemPaquete(item = {}) {
     </div>`;
 }
 
+filaItemPaquete.n = 0;
+const filasIniciales = () => filaItemPaquete() + (st.clasePromo === "paquetes" ? filaItemPaquete() : "");
+
 function estadoPromo(p) {
   const hoy = hoyISO();
   if (!p.activa) return estadoBadge(false, "", "Pausada");
-  if (p.fin < hoy) return estadoBadge(false, "", "Terminó");
-  if (p.inicio > hoy) return `<span class="status-badge">Programada</span>`;
+  if (p.fin && p.fin < hoy) return estadoBadge(false, "", "Terminó");
+  if (p.inicio && p.inicio > hoy) return `<span class="status-badge">Programada</span>`;
   return estadoBadge(true, "Vigente");
 }
 
+function textoFechas({ inicio, fin }) {
+  if (!inicio && !fin) return "Sin fechas";
+  if (!fin) return `Desde el ${fechaCorta(inicio)}`;
+  return inicio ? `${fechaCorta(inicio)} al ${fechaCorta(fin)}` : `Hasta el ${fechaCorta(fin)}`;
+}
+
 function renderPromos() {
-  $("promos-tbody").innerHTML = st.promos.length ? st.promos.map(p => `
+  const c = clasePromo();
+  const lista = st[st.clasePromo];
+  $("promos-tbody").innerHTML = lista.length ? lista.map(p => `
     <tr>
-      <td><div class="cell-title">${escapeHTML(p.titulo)}</div><div class="cell-sub">${p.destacada ? "Destacada en la portada" : "Solo en Promociones"}</div></td>
-      <td>${escapeHTML(fechaCorta(p.inicio))} al ${escapeHTML(fechaCorta(p.fin))}</td>
+      <td><div class="cell-title">${escapeHTML(p.titulo)}</div><div class="cell-sub">${p.destacada ? "Destacado en la portada" : c.solo}</div></td>
+      <td>${escapeHTML(textoFechas(p))}</td>
       <td class="cell-price">${money(p.precio)}</td>
       <td>${p.items.map(i => `${i.cantidad} × ${escapeHTML(i.nombre)} <span class="cell-sub">(${escapeHTML(i.stand)})</span>`).join("<br>")}</td>
       <td>${estadoPromo(p)}</td>
       <td class="col-actions">${botonesFila("promo", p.id, p.titulo)}</td>
-    </tr>`).join("") : filaVacia(6, "Todavía no hay promociones. Crea la primera con el formulario de arriba.");
+    </tr>`).join("") : filaVacia(6, c.vacia);
   const items = $("promo-items");
-  if (!items.children.length) items.innerHTML = filaItemPaquete();
+  if (!items.querySelector("option[value]:not([value=''])")) items.innerHTML = filasIniciales();
+  pintarCuentasPromo();
 }
 
 function editarPromo(id) {
-  const p = st.promos.find(x => x.id === id);
+  const p = st[st.clasePromo].find(x => x.id === id);
   if (!p) return;
   const form = $("form-promo");
   st.editando.promo = p;
   campo(form, "titulo").value = p.titulo;
   campo(form, "precio").value = p.precio;
-  campo(form, "inicio").value = p.inicio;
-  campo(form, "fin").value = p.fin;
+  campo(form, "inicio").value = p.inicio || "";
+  campo(form, "fin").value = p.fin || "";
   campo(form, "descripcion").value = p.descripcion;
   campo(form, "destacada").checked = p.destacada;
   campo(form, "activa").checked = p.activa;
   campo(form, "imagen").zona?.actual(p.imagen_url);
   $("promo-items").innerHTML = "";
   p.items.forEach(item => $("promo-items").insertAdjacentHTML("beforeend", filaItemPaquete(item)));
-  modoEdicion(form, "promo", true, "Crear promoción de temporada", `Editar promoción: ${p.titulo}`);
+  pintarCuentasPromo();
+  modoEdicion(form, "promo", true, clasePromo().crear, `${clasePromo().editar}: ${p.titulo}`);
   form.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -1787,9 +1923,10 @@ function cancelarPromo() {
   st.editando.promo = null;
   const form = $("form-promo");
   form.reset();
-  campo(form, "inicio").value = hoyISO();
-  $("promo-items").innerHTML = filaItemPaquete();
-  modoEdicion(form, "promo", false, "Crear promoción de temporada", "");
+  campo(form, "inicio").value = st.clasePromo === "paquetes" ? "" : hoyISO();
+  $("promo-items").innerHTML = filasIniciales();
+  pintarCuentasPromo();
+  modoEdicion(form, "promo", false, clasePromo().crear, "");
 }
 
 async function guardarPromo(event) {
@@ -1813,27 +1950,222 @@ async function guardarPromo(event) {
       items
     };
     const editando = st.editando.promo;
+    const c = clasePromo();
+    const clase = st.clasePromo;
     const guardada = editando
-      ? await guardarConFoto(campo(form, "imagen"), `/admin/promociones/${editando.id}`, { method: "PUT", body })
-      : await guardarConFoto(campo(form, "imagen"), "/admin/promociones", { method: "POST", body });
+      ? await guardarConFoto(campo(form, "imagen"), `${c.ruta}/${editando.id}`, { method: "PUT", body })
+      : await guardarConFoto(campo(form, "imagen"), c.ruta, { method: "POST", body });
     cancelarPromo();
-    await recargar("promos");
-    showToast(`${editando ? "Promoción actualizada" : "Promoción creada"}: ${guardada.titulo}`);
+    await recargar(clase);
+    showToast(`${editando ? c.editada : c.creada}: ${guardada.titulo}`);
   });
 }
 
 async function borrarPromo(id) {
-  const p = st.promos.find(x => x.id === id);
-  if (!p || !(await confirmar({ tipo: "peligro", titulo: `¿Eliminar la promoción "${p.titulo}"?`,
-    mensaje: "El paquete deja de verse en Promociones. No se puede deshacer.", aceptar: "Eliminar promoción" }))) return;
+  const c = clasePromo();
+  const clase = st.clasePromo;
+  const p = st[clase].find(x => x.id === id);
+  if (!p || !(await confirmar({ tipo: "peligro", titulo: `¿Eliminar ${c.pregunta} "${p.titulo}"?`,
+    mensaje: `Deja de verse en ${c.donde}. Los pedidos que ya se hicieron se conservan. No se puede deshacer.`, aceptar: c.borrar }))) return;
   try {
-    await api(`/admin/promociones/${p.id}`, { method: "DELETE" });
+    await api(`${c.ruta}/${p.id}`, { method: "DELETE" });
     if (st.editando.promo && st.editando.promo.id === p.id) cancelarPromo();
-    await recargar("promos");
-    showToast(`Promoción eliminada: ${p.titulo}`);
+    await recargar(clase);
+    showToast(`${c.borrada}: ${p.titulo}`);
   } catch (error) {
     manejarError(error);
   }
+}
+
+// ================= Códigos de descuento (plan 2026-12-19) =================
+const textoDescuento = c => (c.tipo === "porcentaje" ? `${c.valor} %` : money(c.valor));
+
+function estadoCodigo(c) {
+  const hoy = hoyISO();
+  if (!c.activo) return estadoBadge(false, "", "En pausa");
+  if (c.fin && c.fin < hoy) return estadoBadge(false, "", "Venció");
+  if (c.limite_total && c.usos >= c.limite_total) return estadoBadge(false, "", "Agotado");
+  if (c.inicio && c.inicio > hoy) return `<span class="status-badge">Programado</span>`;
+  return estadoBadge(true, "Vigente");
+}
+
+function textoAplicaCodigo(c) {
+  const donde = c.stand_id ? c.tienda : "Todas las tiendas";
+  if (c.alcance === "todo") return donde;
+  const subs = st.tiendas.flatMap(t => t.subcategorias).filter(s => c.subcategorias.includes(s.id)).map(s => s.nombre);
+  const prods = st.productos.filter(p => c.productos.includes(p.id)).map(p => p.nombre);
+  const nombres = [...subs, ...prods];
+  const otros = c.subcategorias.length + c.productos.length - nombres.length;
+  return `${donde}: ${nombres.slice(0, 3).join(", ")}${nombres.length > 3 ? ` y ${nombres.length - 3} más` : ""}${!nombres.length ? (otros ? `${otros} de otras tiendas` : "ya no queda ningún producto de los elegidos") : ""}`;
+}
+
+function renderCodigos() {
+  $("codigos-intro").textContent = esDueno() ? "Los generales valen en todas las tiendas; los demás, solo en la suya."
+    : "Puedes crear y cambiar los de tus tiendas. Los generales los maneja un dueño; aquí los ves porque también valen en tu tienda.";
+  $("codigos-tbody").innerHTML = st.codigos.length ? st.codigos.map(c => `
+    <tr>
+      <td><div class="cell-title">${escapeHTML(c.codigo)}</div>${c.descripcion ? `<div class="cell-sub">${escapeHTML(c.descripcion)}</div>` : ""}</td>
+      <td>${escapeHTML(textoDescuento(c))}${[c.minimo && `Compra mínima de ${money(c.minimo)}`, c.primera_compra && "Solo primera compra", c.con_ofertas && "Se suma a ofertas"]
+        .filter(Boolean).map(t => `<div class="cell-sub">${escapeHTML(t)}</div>`).join("")}</td>
+      <td>${escapeHTML(textoAplicaCodigo(c))}</td>
+      <td>${escapeHTML(textoFechas(c))}</td>
+      <td>${c.limite_total ? `${c.usos} de ${c.limite_total}` : c.usos}${c.limite_persona ? `<div class="cell-sub">${c.limite_persona} por persona</div>` : ""}</td>
+      <td>${estadoCodigo(c)}</td>
+      <td class="col-actions">${c.editable ? `
+        <button type="button" class="btn secondary btn-sm btn-icon" data-action="codigo-reporte" data-id="${c.id}" aria-label="Ver el reporte de ${escapeHTML(c.codigo)}" title="Reporte">${icon("chart-column")}</button>
+        ${botonesFila("codigo", c.id, c.codigo, { borrar: !c.usado })}` : `<span class="cell-sub">General</span>`}</td>
+    </tr>`).join("") : filaVacia(7, "Todavía no hay códigos. Crea el primero con el formulario de arriba.");
+  // El formulario solo se vuelve a armar si no se está escribiendo en él
+  const select = $("cod-tienda");
+  const opciones = (esDueno() ? `<option value="">General: todas las tiendas</option>` : "") + st.tiendas.map(t => `<option value="${t.id}">${escapeHTML(t.nombre)}</option>`).join("");
+  if (select.dataset.opciones !== opciones) { // otra cuenta en la misma página, o una tienda nueva
+    const previa = select.value;
+    const habia = select.options.length > 0;
+    select.innerHTML = select.dataset.opciones = opciones;
+    if (habia) select.value = previa;
+    if (select.selectedIndex < 0 || !habia) { // la tienda de antes ya no está: se empieza de nuevo
+      select.selectedIndex = 0;
+      cancelarCodigo();
+    }
+  }
+}
+
+function actualizarFormCodigo() {
+  const form = $("form-codigo");
+  const pesos = campo(form, "tipo").value === "cantidad";
+  $("cod-valor-label").textContent = pesos ? "Descuento en pesos (MXN)" : "Descuento (%)";
+  Object.assign(campo(form, "valor"), pesos ? { min: 1, max: 100000, step: 0.5, placeholder: "Ej. 50" } : { min: 1, max: 90, step: 1, placeholder: "Ej. 15" });
+  $("cod-seleccion-group").hidden = campo(form, "alcance").value !== "seleccion";
+  $("cod-primera-texto").textContent = campo(form, "stand_id").value ? "Solo para quien nunca le ha comprado a esta tienda" : "Solo para quien nunca ha pedido en Necutla";
+}
+
+// Casillas con las subcategorías y productos de la tienda (o de todas, si es general)
+function pintarSeleccionCodigo(elegidos = { subcategorias: [], productos: [] }) {
+  const tienda = Number(campo($("form-codigo"), "stand_id").value) || null;
+  const caja = (tipo, id, texto, marcado) => `<label class="check-label"><input type="checkbox" data-cod="${tipo}" value="${id}"${marcado ? " checked" : ""}> <span>${escapeHTML(texto)}</span></label>`;
+  $("cod-seleccion").innerHTML = st.tiendas.filter(t => !tienda || t.id === tienda).map(t => {
+    const productos = st.productos.filter(p => p.stand_id === t.id && p.tipo === "producto");
+    if (!productos.length && !t.subcategorias.length) return "";
+    return `<div class="cod-tienda" role="group" aria-label="${escapeHTML(t.nombre)}"><p class="cell-title">${escapeHTML(t.nombre)}</p>
+      ${t.subcategorias.map(s => caja("subcategorias", s.id, `Todo ${s.nombre}`, elegidos.subcategorias.includes(s.id))).join("")}
+      ${productos.map(p => caja("productos", p.id, `${p.nombre} (${money(p.precio)})`, elegidos.productos.includes(p.id))).join("")}</div>`;
+  }).join("") || `<p class="cell-sub">Esta tienda todavía no tiene productos.</p>`;
+  $("cod-buscar").value = "";
+  contarSeleccionCodigo();
+}
+
+const seleccionCodigo = tipo => [...document.querySelectorAll(`#cod-seleccion input[data-cod="${tipo}"]:checked`)].map(i => Number(i.value));
+
+function contarSeleccionCodigo() {
+  const n = seleccionCodigo("subcategorias").length + seleccionCodigo("productos").length;
+  $("cod-seleccion-cuenta").textContent = n ? `· ${n} ${n === 1 ? "elegido" : "elegidos"}` : "";
+}
+
+function filtrarSeleccionCodigo() {
+  const plano = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const busca = plano($("cod-buscar").value.trim());
+  document.querySelectorAll("#cod-seleccion .cod-tienda").forEach(grupo => {
+    let alguno = false;
+    grupo.querySelectorAll("label").forEach(l => {
+      l.hidden = Boolean(busca) && !plano(l.textContent).includes(busca) && !l.querySelector("input").checked;
+      alguno = alguno || !l.hidden;
+    });
+    grupo.hidden = !alguno;
+  });
+}
+
+function bloquearCodigo(usado) {
+  $("codigo-usado").hidden = !usado;
+  document.querySelectorAll("#form-codigo [data-fijo], #cod-seleccion input").forEach(el => { el.disabled = usado; });
+}
+
+function editarCodigo(id) {
+  const c = st.codigos.find(x => x.id === id);
+  if (!c || !c.editable) return;
+  const form = $("form-codigo");
+  st.editando.codigo = c;
+  for (const k of ["codigo", "tipo", "valor", "alcance", "descripcion"]) campo(form, k).value = c[k];
+  for (const k of ["stand_id", "inicio", "fin", "limite_total", "limite_persona", "minimo"]) campo(form, k).value = c[k] ?? "";
+  for (const k of ["primera_compra", "con_ofertas", "activo"]) campo(form, k).checked = c[k];
+  actualizarFormCodigo();
+  pintarSeleccionCodigo(c);
+  bloquearCodigo(c.usado);
+  modoEdicion(form, "codigo", true, "Crear código de descuento", `Editar código: ${c.codigo}`);
+  form.closest(".admin-card").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function cancelarCodigo() {
+  st.editando.codigo = null;
+  const form = $("form-codigo");
+  form.reset();
+  bloquearCodigo(false);
+  actualizarFormCodigo();
+  pintarSeleccionCodigo();
+  modoEdicion(form, "codigo", false, "Crear código de descuento", "");
+}
+
+async function guardarCodigo(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  await enviar(form, async () => {
+    const texto = k => campo(form, k).value;
+    const numero = k => (texto(k) === "" ? null : Number(texto(k)));
+    const elegidos = texto("alcance") === "seleccion";
+    const body = {
+      codigo: texto("codigo"), stand_id: numero("stand_id"), tipo: texto("tipo"), valor: numero("valor"), alcance: texto("alcance"), descripcion: texto("descripcion"),
+      productos: elegidos ? seleccionCodigo("productos") : [], subcategorias: elegidos ? seleccionCodigo("subcategorias") : [],
+      inicio: texto("inicio"), fin: texto("fin"), limite_total: numero("limite_total"), limite_persona: numero("limite_persona"), minimo: numero("minimo"),
+      primera_compra: campo(form, "primera_compra").checked, con_ofertas: campo(form, "con_ofertas").checked, activo: campo(form, "activo").checked
+    };
+    const editando = st.editando.codigo;
+    const r = await api(editando ? `/admin/codigos/${editando.id}` : "/admin/codigos", { method: editando ? "PUT" : "POST", body });
+    cancelarCodigo();
+    await recargar("codigos");
+    showToast(`${editando ? "Código actualizado" : "Código creado"}: ${r.codigo}`);
+  });
+}
+
+async function borrarCodigo(id) {
+  const c = st.codigos.find(x => x.id === id);
+  if (!c || !(await confirmar({ tipo: "peligro", titulo: `¿Eliminar el código ${c.codigo}?`,
+    mensaje: "Nadie más podrá usarlo. No se puede deshacer.", aceptar: "Eliminar código" }))) return;
+  try {
+    await api(`/admin/codigos/${c.id}`, { method: "DELETE" });
+    if (st.editando.codigo && st.editando.codigo.id === c.id) cancelarCodigo();
+    await recargar("codigos");
+    showToast(`Código eliminado: ${c.codigo}`);
+  } catch (error) {
+    manejarError(error);
+  }
+}
+
+async function verReporteCodigo(id) {
+  let r;
+  try {
+    r = await api(`/admin/codigos/${id}/reporte`);
+  } catch (error) {
+    return manejarError(error);
+  }
+  const caja = $("codigo-reporte");
+  const dato = (titulo, valor) => `<div class="kpi"><div class="kpi-head">${titulo}</div><div class="kpi-valor">${valor}</div></div>`;
+  caja.innerHTML = `
+    <h3 tabindex="-1">Reporte de ${escapeHTML(r.codigo)}</h3>
+    <div class="kpi-grid">
+      ${dato("Usos", r.limite_total ? `${r.usos} de ${r.limite_total}` : r.usos)}
+      ${dato("Descontado", money(r.descontado))}
+      ${dato("Ventas pagadas", money(r.ventas))}
+    </div>
+    <p class="cell-sub">No cuentan los pedidos cancelados ni los que llevan 3 días sin confirmar. Se ven los 100 pedidos más recientes.</p>
+    <div class="admin-table-wrap"><table class="admin-table">
+      <thead><tr><th>Pedido</th><th>Cliente</th><th>Descuento</th><th>Total</th><th>Estado</th></tr></thead>
+      <tbody>${r.pedidos.length ? r.pedidos.map(p => `<tr>
+        <td><div class="cell-title">Pedido ${p.id}</div><div class="cell-sub">${escapeHTML(fechaPedido(p.creado_en))} · ${escapeHTML(p.tienda || "Tienda borrada")}</div></td>
+        <td>${escapeHTML(p.cliente || "Sin cuenta")}</td><td class="cell-price">−${money(p.descuento)}</td><td class="cell-price">${money(p.total)}</td><td>${estadoPedido(p.estado)}</td></tr>`).join("")
+        : filaVacia(5, "Todavía nadie ha usado este código.")}</tbody></table></div>
+    <div class="form-actions"><button type="button" class="btn secondary" data-action="codigo-reporte-cerrar">Cerrar reporte</button></div>`;
+  caja.hidden = false;
+  caja.scrollIntoView({ behavior: "smooth", block: "start" });
+  caja.querySelector("h3").focus({ preventScroll: true });
 }
 
 // ================= Usuarios =================
@@ -2012,11 +2344,11 @@ function renderBitacora() {
 
 async function cancelarPedidosViejos() {
   if (!(await confirmar({ tipo: "importante", titulo: "¿Cancelar los pedidos de más de 7 días?",
-    mensaje: "Se cancelan todos los pedidos en proceso de más de 7 días. Puedes reabrirlos uno por uno.", aceptar: "Cancelar pedidos viejos" }))) return;
+    mensaje: "Se cancelan todos los pedidos por confirmar y en proceso de más de 7 días. Puedes reabrirlos uno por uno.", aceptar: "Cancelar pedidos viejos" }))) return;
   try {
     const { cancelados } = await api("/admin/pedidos/cancelar-viejos", { method: "POST" });
     await recargar("pedidos");
-    showToast(cancelados ? `Pedidos cancelados: ${cancelados}` : "No había pedidos en proceso de más de 7 días.");
+    showToast(cancelados ? `Pedidos cancelados: ${cancelados}` : "No había pedidos pendientes de más de 7 días.");
   } catch (error) {
     manejarError(error);
   }
@@ -2090,9 +2422,9 @@ async function desactivar2fa(event) {
 }
 
 // ================= Eventos =================
-const EDITAR = { tienda: editarTienda, producto: async id => { if (await puedeDejarProducto()) editarProducto(id); }, oferta: editarOferta, resena: editarResena, promo: editarPromo, usuario: editarUsuario };
-const BORRAR = { tienda: borrarTienda, producto: borrarProducto, oferta: borrarOferta, promo: borrarPromo };
-const CANCELAR = { tienda: cancelarTienda, producto: async () => { if (await puedeDejarProducto()) cancelarProducto(); }, oferta: cancelarOferta, resena: cancelarResena, promo: cancelarPromo, usuario: cancelarUsuario };
+const EDITAR = { tienda: editarTienda, producto: async id => { if (await puedeDejarProducto()) editarProducto(id); }, oferta: editarOferta, resena: editarResena, promo: editarPromo, codigo: editarCodigo, usuario: editarUsuario };
+const BORRAR = { tienda: borrarTienda, producto: borrarProducto, oferta: borrarOferta, promo: borrarPromo, codigo: borrarCodigo };
+const CANCELAR = { tienda: cancelarTienda, producto: async () => { if (await puedeDejarProducto()) cancelarProducto(); }, oferta: cancelarOferta, resena: cancelarResena, promo: cancelarPromo, codigo: cancelarCodigo, usuario: cancelarUsuario };
 
 Object.assign(ACCIONES, {
   logout: () => cerrarSesion(),
@@ -2112,10 +2444,18 @@ Object.assign(ACCIONES, {
   "producto-guardar": (el, event) => guardarDesdeBarra(event),
   "producto-volver": () => cancelarProducto(),
   "pedidos-estado": el => {
+    quitarFolio();
     st.pedidosEstado = el.dataset.estado;
     st.pedidosPagina = 1;
     cargarPedidos();
   },
+  "pedidos-sin-folio": () => {
+    quitarFolio();
+    cargarPedidos();
+  },
+  "pedido-tienda": el => pasoTienda(el),
+  "codigo-reporte": el => verReporteCodigo(Number(el.dataset.id)),
+  "codigo-reporte-cerrar": () => { $("codigo-reporte").hidden = true; },
   "pedidos-pagina": el => {
     st.pedidosPagina = Number(el.dataset.pagina);
     cargarPedidos();
@@ -2163,9 +2503,13 @@ Object.assign(ACCIONES, {
   "foto-borrar": el => borrarFoto(Number(el.dataset.id)),
   "sub-guardar": el => guardarSubcategoria(Number(el.dataset.id)),
   "sub-borrar": el => borrarSubcategoria(Number(el.dataset.id)),
-  "promo-item-agregar": () => $("promo-items").insertAdjacentHTML("beforeend", filaItemPaquete()),
+  "promo-item-agregar": () => {
+    if (document.querySelectorAll("#promo-items .pack-row").length < 10) $("promo-items").insertAdjacentHTML("beforeend", filaItemPaquete());
+    else showToast("Un paquete puede llevar hasta 10 productos.", "info");
+  },
   "promo-item-quitar": el => {
     if (document.querySelectorAll("#promo-items .pack-row").length > 1) el.closest(".pack-row").remove();
+    pintarCuentasPromo();
   }
 });
 
@@ -2184,6 +2528,12 @@ document.addEventListener("DOMContentLoaded", () => {
   $("form-oferta").addEventListener("submit", guardarOferta);
   $("form-resena").addEventListener("submit", guardarResena);
   $("form-promo").addEventListener("submit", guardarPromo);
+  ["input", "change"].forEach(tipo => $("form-promo").addEventListener(tipo, pintarCuentasPromo));
+  $("form-codigo").addEventListener("submit", guardarCodigo);
+  ["cod-tipo", "cod-alcance"].forEach(id => $(id).addEventListener("change", actualizarFormCodigo));
+  $("cod-tienda").addEventListener("change", () => { actualizarFormCodigo(); pintarSeleccionCodigo(); });
+  $("cod-buscar").addEventListener("input", filtrarSeleccionCodigo);
+  $("cod-seleccion").addEventListener("change", contarSeleccionCodigo);
   $("form-usuario").addEventListener("submit", guardarUsuario);
   $("form-cuenta").addEventListener("submit", cambiarPassword);
   $("form-mi-correo").addEventListener("submit", guardarMiCorreo);
@@ -2234,9 +2584,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  campo($("form-promo"), "inicio").value = hoyISO();
   // /necutools.html?seccion=pedidos (al tocar el aviso de un pedido nuevo)
-  const seccion = new URLSearchParams(location.search).get("seccion");
+  const params = new URLSearchParams(location.search);
+  // /necutools.html?folio=… (el enlace del mensaje de WhatsApp): abre ese pedido. Se conserva mientras se inicia sesión.
+  const folio = (params.get("folio") || "").toUpperCase();
+  if (/^[2-9A-HJ-NP-Z]{8}$/.test(folio)) st.pedidosFolio = folio;
+  const seccion = st.pedidosFolio ? "pedidos" : params.get("seccion");
   mostrarPanel(Object.hasOwn(TITULOS_PANEL, seccion || "") ? seccion : "resumen");
   cargarTodo();
 });

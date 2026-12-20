@@ -5,6 +5,7 @@ Allow: /
 Allow: /api/stands
 Allow: /api/productos/
 Allow: /api/promociones
+Allow: /api/paquetes
 Allow: /api/vitrina
 Allow: /api/portada/
 Disallow: /api/

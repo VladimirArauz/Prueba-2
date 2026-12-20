@@ -277,11 +277,13 @@ function exigir_oferta($id): array
 }
 
 // ================= Promociones =================
-function datos_promocion(array $b): array
+// $clase 'temporada' (Promociones generales) o 'paquete' (Paquetes: fechas opcionales y de 2 a 10 productos)
+function datos_promocion(array $b, string $clase): array
 {
-    $inicio = v_fecha($b['inicio'] ?? null, 'la fecha de inicio');
-    $fin = v_fecha($b['fin'] ?? null, 'la fecha de fin');
-    if ($fin < $inicio) throw dato_invalido('La fecha de fin debe ser igual o posterior a la de inicio.');
+    $paquete = $clase === 'paquete';
+    $inicio = $paquete && empty($b['inicio']) ? null : v_fecha($b['inicio'] ?? null, 'la fecha de inicio');
+    $fin = $paquete && empty($b['fin']) ? null : v_fecha($b['fin'] ?? null, 'la fecha de fin');
+    if ($inicio && $fin && $fin < $inicio) throw dato_invalido('La fecha de fin debe ser igual o posterior a la de inicio.');
     $lista = js_lista($b['items'] ?? null) ? $b['items'] : [];
     if (!$lista || count($lista) > 10) throw dato_invalido('Agrega de 1 a 10 productos al paquete.');
     $items = [];
@@ -290,11 +292,12 @@ function datos_promocion(array $b): array
         if (!$productoId) throw dato_invalido('Elige los productos del paquete.');
         $items[$productoId] = v_entero($item['cantidad'] ?? null, 'La cantidad', 1, 99, 1);
     }
+    if ($paquete && count($items) < 2) throw dato_invalido('Un paquete lleva al menos 2 productos distintos.');
     $ids = array_keys($items);
     $encontrados = filas('SELECT id FROM productos WHERE id IN (' . marcas($ids) . ") AND tipo = 'producto'", $ids);
     if (count($encontrados) !== count($items)) throw dato_invalido('Algún producto del paquete ya no existe.');
     return [
-        'titulo' => v_publico($b['titulo'] ?? null, 'el título de la promoción', 100, true),
+        'titulo' => v_publico($b['titulo'] ?? null, $paquete ? 'el nombre del paquete' : 'el título de la promoción', 100, true),
         'descripcion' => v_publico($b['descripcion'] ?? null, 'la descripción', 600),
         'precio' => v_precio($b['precio'] ?? null, 'el precio del paquete'),
         'inicio' => $inicio, 'fin' => $fin,
@@ -622,9 +625,17 @@ function rutas_admin(): void
     delete('/api/admin/productos/:id', function ($idRuta) {
         $admin = requiere_admin();
         $producto = exigir_producto_admin($idRuta);
-        q('DELETE FROM productos WHERE id = ?', [$producto['id']]);
+        // Los paquetes que lo llevan se pausan: si no, se seguirían vendiendo al mismo precio con un producto menos
+        $pausados = en_transaccion(function () use ($producto) {
+            $lista = filas('SELECT pr.id, pr.titulo FROM promociones pr JOIN promocion_items i ON i.promocion_id = pr.id
+                            WHERE i.producto_id = ? AND pr.activa FOR UPDATE', [$producto['id']]);
+            if ($lista) q('UPDATE promociones SET activa = 0, actualizado_en = UTC_TIMESTAMP(6) WHERE id IN (' . marcas($lista) . ')', array_column($lista, 'id'));
+            q('DELETE FROM productos WHERE id = ?', [$producto['id']]);
+            return $lista;
+        });
         anotar($admin, 'borrar', 'productos', $producto['id'], $producto['nombre']);
-        return vacia(204);
+        foreach ($pausados as $p) anotar($admin, 'editar', 'promociones', $p['id'], "Se pausó {$p['titulo']}: se borró {$producto['nombre']}");
+        return $pausados ? ['pausados' => array_column($pausados, 'titulo')] : vacia(204);
     });
 
     // ================= Más fotos de un producto (plan 2026-11-08-carrusel-fotos-producto) =================
@@ -851,13 +862,16 @@ function rutas_admin(): void
         return ['id' => $id];
     });
 
-    // ================= Promociones generales (solo dueños) =================
-    get('/api/admin/promociones', function () {
+    // ================= Promociones generales y paquetes (solo dueños) =================
+    // Las mismas rutas para las dos clases; cada una solo ve y toca la suya.
+    foreach (['promociones' => 'temporada', 'paquetes' => 'paquete'] as $ruta => $clase) {
+    $noExiste = $clase === 'paquete' ? 'Ese paquete no existe.' : 'Esa promoción no existe.';
+    get("/api/admin/$ruta", function () use ($ruta, $clase) {
         requiere_admin();
         requiere_dueno();
         $promos = filas('SELECT pr.id, pr.titulo, pr.descripcion, pr.precio, pr.inicio, pr.fin, pr.destacada, pr.activa,
                                 (pr.imagen IS NOT NULL) AS tiene_imagen, pr.imagen_v, pr.actualizado_en
-                         FROM promociones pr ORDER BY pr.fin DESC, pr.id DESC');
+                         FROM promociones pr WHERE pr.clase = ? ORDER BY pr.activa DESC, pr.fin IS NULL DESC, pr.fin DESC, pr.id DESC', [$clase]);
         $items = filas('SELECT i.promocion_id, i.producto_id, i.cantidad, p.nombre, s.nombre AS stand
                         FROM promocion_items i JOIN productos p ON p.id = i.producto_id JOIN stands s ON s.id = p.stand_id
                         ORDER BY s.orden, p.nombre');
@@ -871,51 +885,52 @@ function rutas_admin(): void
         ], $promos);
     });
 
-    post('/api/admin/promociones', function () {
+    post("/api/admin/$ruta", function () use ($ruta, $clase) {
         $admin = requiere_admin();
         requiere_dueno();
-        $d = datos_promocion(cuerpo());
-        $id = en_transaccion(function () use ($d) {
-            q('INSERT INTO promociones (titulo, descripcion, precio, inicio, fin, destacada, activa, imagen, imagen_tipo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-              [$d['titulo'], $d['descripcion'], $d['precio'], $d['inicio'], $d['fin'], $d['destacada'], $d['activa'],
+        $d = datos_promocion(cuerpo(), $clase);
+        $id = en_transaccion(function () use ($d, $clase) {
+            q('INSERT INTO promociones (clase, titulo, descripcion, precio, inicio, fin, destacada, activa, imagen, imagen_tipo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              [$clase, $d['titulo'], $d['descripcion'], $d['precio'], $d['inicio'], $d['fin'], $d['destacada'], $d['activa'],
                $d['imagen']['bytes'] ?? null, $d['imagen']['tipo'] ?? null]);
             $id = ultimo_id();
             guardar_items($id, $d['items']);
             return $id;
         });
-        anotar($admin, 'crear', 'promociones', $id, $d['titulo']);
+        anotar($admin, 'crear', $ruta, $id, $d['titulo']);
         return json_respuesta(['id' => $id, 'titulo' => $d['titulo']], 201);
     });
 
-    put('/api/admin/promociones/:id', function ($idRuta) {
+    put("/api/admin/$ruta/:id", function ($idRuta) use ($ruta, $clase, $noExiste) {
         $admin = requiere_admin();
         requiere_dueno();
         $id = id_valido($idRuta);
-        $d = datos_promocion(cuerpo());
+        $d = datos_promocion(cuerpo(), $clase);
         $img = $d['imagen'];
-        en_transaccion(function () use ($d, $img, $id) {
+        en_transaccion(function () use ($d, $img, $id, $clase, $noExiste) {
             $encontradas = ejecutar('UPDATE promociones SET titulo = ?, descripcion = ?, precio = ?, inicio = ?, fin = ?, destacada = ?, activa = ?,
                  imagen = CASE WHEN ? THEN ? WHEN ? THEN NULL ELSE imagen END,
                  imagen_tipo = CASE WHEN ? THEN ? WHEN ? THEN NULL ELSE imagen_tipo END,
                  actualizado_en = UTC_TIMESTAMP(6)
-               WHERE id = ?',
+               WHERE id = ? AND clase = ?',
               [$d['titulo'], $d['descripcion'], $d['precio'], $d['inicio'], $d['fin'], $d['destacada'], $d['activa'],
-               (bool) $img, $img['bytes'] ?? null, $d['quitarImagen'], (bool) $img, $img['tipo'] ?? null, $d['quitarImagen'], $id]);
-            if (!$encontradas) throw new ErrorHttp(404, 'Esa promoción no existe.');
+               (bool) $img, $img['bytes'] ?? null, $d['quitarImagen'], (bool) $img, $img['tipo'] ?? null, $d['quitarImagen'], $id, $clase]);
+            if (!$encontradas) throw new ErrorHttp(404, $noExiste);
             guardar_items($id, $d['items']);
         });
-        anotar($admin, 'editar', 'promociones', $id, $d['titulo']);
+        anotar($admin, 'editar', $ruta, $id, $d['titulo']);
         return ['id' => $id, 'titulo' => $d['titulo']];
     });
 
-    delete('/api/admin/promociones/:id', function ($idRuta) {
+    delete("/api/admin/$ruta/:id", function ($idRuta) use ($ruta, $clase, $noExiste) {
         $admin = requiere_admin();
         requiere_dueno();
         $id = id_valido($idRuta);
-        if (!$id || !ejecutar('DELETE FROM promociones WHERE id = ?', [$id])) throw new ErrorHttp(404, 'Esa promoción no existe.');
-        anotar($admin, 'borrar', 'promociones', $id);
+        if (!$id || !ejecutar('DELETE FROM promociones WHERE id = ? AND clase = ?', [$id, $clase])) throw new ErrorHttp(404, $noExiste);
+        anotar($admin, 'borrar', $ruta, $id);
         return vacia(204);
     });
+    }
 
     // ================= Usuarios de Necutools (solo dueños) =================
     get('/api/admin/usuarios', function () {

@@ -10,7 +10,7 @@ Cómo se usa:
 - **Archivo** (`plans/memoria/AAAA-MM.md`): los "Cambios hechos" de meses pasados, sin cambiar el texto. Esos archivos
   **no se cargan al inicio**; se leen o se editan solo cuando hace falta. Al empezar un mes nuevo, las entradas del
   mes anterior se pasan a su archivo. Si este archivo pasa de unos 60 000 caracteres, se archiva antes.
-- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, y las del 12 y 13, archivadas por tamaño el 2026-12-14).
+- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, las del 12 y 13, archivadas por tamaño el 2026-12-14, y la del unslop en local del 14, archivada por tamaño el 2026-12-19).
 
 ---
 
@@ -73,12 +73,15 @@ Cómo se usa:
 | `2026-12-13-nota-del-pedido-para-el-cliente.md` | Aplicado, subido a IONOS con la app 3.0.1 y con commit y push (2026-12-13) | 2026-12-13 |
 | `2026-12-13-unslop-diseno-sin-cara-de-ia.md` | Aplicado (prompts 1 a 9): web y app 3.1.0 probadas, subidas a IONOS (2026-12-14), con commit y push de la web | 2026-12-13 |
 | `2026-12-14-direcciones-de-tiendas-borradas.md` | Aplicado y subido a IONOS (2026-12-15), con commit y push | 2026-12-14 |
+| `2026-12-19-paquetes-confirmacion-y-codigos.md` | Aplicado (prompts 1 a 12): web y app 3.2.0 subidas a IONOS (2026-12-19), con commit y push de la web. Falta que el usuario pruebe un pedido real | 2026-12-19 |
 
 ---
 
 ## Pendientes
 
 **Regla de trabajo vigente (2026-12-14, pedida por el usuario): nada apagado se alcanza.** Una tienda, producto, servicio, color, foto, promoción o sección oculta, borrada o inactiva no se abre por ningún camino: dirección vieja o guardada, API, foto, vista previa, búsqueda, listas, carrito, pedido, sitemap ni app. Todo plan nuevo que agregue una página, ruta o sección debe decir qué pasa cuando eso se apaga o se borra (404 con `noindex`, sin la plantilla, sin medir la visita y sin decir qué hay oculto) y agregar su caso a las pruebas "APA" de `ataques.js`.
+
+**Paquetes, confirmación del WhatsApp y códigos (2026-12-19, subido):** (a) El usuario actualiza su app desde el aviso, crea un paquete y un código en Necutools y hace un pedido real con su cuenta (Turnstile: en vivo no se probó con sesión). Tampoco se probaron los avisos nuevos ni un envío real por WhatsApp. (b) Siguen los `[COMPLETAR]` de `privacidad.html` y `terminos.html`. (c) La app 3.1.0 sigue pidiendo, pero no pregunta si se envió y muestra "por_confirmar" hasta actualizarse. (d) Respaldo en IONOS: `~/necutla/respaldos/2026-12-19-paquetes/` con `antes.tar` (31 archivos) y `antes.sql` (94.7 MB), permisos 600; y en local `~/respaldos-necutla-local/2026-12-19-antes.sql`. Los `.sql` llevan datos personales: borrarlos cuando ya no hagan falta. (e) **Si se restaura `app/` en otra base, antes hay que correr la parte del 2026-12-19 de `schema.sql`** (y los estados de `pedidos`): sin ella fallan el carrito y los pedidos. (f) Necutla no puede saber sola si se pulsó "Enviar": solo la API oficial de WhatsApp lo haría (fuera del plan). (g) Regenerar la llave VAPID **local** (salió en pantalla en una sesión; la de IONOS es otra). (h) En 48 peticiones a necutla.com, 2 no abrieron la conexión; después, 0 de 25: el mismo corte aislado del 2026-11-08 y 2026-12-15.
 
 **Direcciones de tiendas borradas (2026-12-15, subido):** (a) Respaldo en IONOS: `~/necutla/respaldos/2026-12-14-tiendas-borradas/antes.tar` (2 archivos, 600). (b) Analytics y Search Console no se pudieron revisar: la extensión de Claude en Brave tiene bloqueado `analytics.google.com` y `google.com`; el usuario los permite en la extensión si quiere que se revisen. (c) Las visitas a `/t/goat-brothers` de antes seguirán en el historial de Analytics: no se borran solas.
 
@@ -181,6 +184,19 @@ Cómo se usa:
 
 ## Cambios hechos
 
+### 2026-12-19: paquetes, confirmación y códigos subidos a IONOS con la app 3.2.0 (prompt 12)
+- El usuario aprobó los textos legales y la publicación. Los 29 archivos del servidor eran iguales a `63786a3`; respaldo de archivos y base.
+- Base primero: solo la parte nueva de `schema.sql` (no el archivo completo), dos veces sin errores; mismos conteos (5 clientes, 4 admins, 21 productos, 8 pedidos). Después 35 archivos por rsync, idénticos por SHA-256.
+- App 3.2.0 (`versionCode` 20): firma igual (`4138b77b…7c167d`), 3 066 054 bytes, SHA-256 `bdc33cd2…44fbca51`, en la carpeta de versiones (README al día) y en `public/app/`. Commit solo local.
+- En vivo: 10 páginas a 1280 y 360 sin errores ni scroll horizontal, rutas de Necutools en 401 sin sesión, código inexistente con su mensaje y APK con el mismo SHA-256.
+
+### 2026-12-19: paquetes, confirmación del WhatsApp y códigos de descuento, en local (plan `2026-12-19-paquetes-confirmacion-y-codigos.md`)
+- Base: `promociones.clase`, `pedidos.folio` y descuento, `pedido_tiendas`, `codigos`, `codigo_aplica`, `codigo_usos`. Servidor: `app/codigos_descuento.php` (nuevo, único lugar que calcula códigos), `api.php`, `admin.php`, `pedidos.php`, `clientes.php`, `notificaciones.php`, `paginas.php`, `sitemap.php`, `http.php`.
+- Web: `paquetes.html`, `js/paquetes.js` y `js/pedidos.js` (nuevos), carrito, Mi cuenta, portada, Necutools (Paquetes, Códigos y reporte, "Me llegó el WhatsApp", `?folio=`), términos y privacidad. App 3.2.0 (`versionCode` 20): lo mismo, con `data/Envios.kt` y `NtCodigos.kt` nuevos.
+- Estados del pedido: `por_confirmar` → `en_proceso` (cuando confirman todas las tiendas) → `pagado`. El pedido se manda antes de abrir WhatsApp y, si la red falla, se reintenta con el mismo folio sin duplicarse.
+- La revisión de código encontró 11 fallas que se corrigieron (foto de paquete de más de 20 KB, editar juntaba dos combinaciones de color, sin reintento al fallar la red, código que podía volverse general al editarlo, pausar un código usado, entre otras). Además: mandar primero el paquete ya no quita el código de primera compra. La revisión de seguridad no dejó nada abierto.
+- Pruebas: `ataques.js` 399 de 399 en local (secciones PAQ, CNF, COD y APA nuevas); app debug y Chrome en el teléfono del usuario, con números falsos y sin pulsar Enviar; letra al 200 %. Datos de prueba borrados, debug desinstalada, letra en 1.0.
+
 ### 2026-12-16: carpeta nueva para los APK de la app
 - El usuario movió los APK a `~/Escritorio/Aplicaciones Móviles/Necutla/Android/` (19 versiones, de la 1.0.0 a la 3.1.0). Se actualizaron la regla de trabajo de este archivo y el paso del APK en `README.md`. Sin cambios de código.
 - README de la carpeta de versiones al día (lo pidió el usuario): se agregaron de la 2.6.0 a la 3.1.0 (9 versiones).
@@ -196,13 +212,6 @@ Cómo se usa:
 - App 3.1.0 (`versionCode` 19): firma igual (`4138b77b…7c167d`), 3 016 878 bytes, SHA-256 `d49c2cc3…0c768a61`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.1.0.apk` y en `public/app/` con `version.json`. Commit solo local.
 - IONOS (lo pidió el usuario): los 15 archivos eran iguales al commit `63affe2`; respaldo, subida e idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.1.0 y el APK con el mismo SHA-256, sin `price-placa` ni `revelar` en `style.css`, sin la franja en la portada, y 10 páginas sin scroll horizontal con el logo completo a 360.
 - Commit y push de la web.
-
-### 2026-12-14: unslop en la web y la app 3.1.0, solo en local (plan `2026-12-13-unslop-diseno-sin-cara-de-ia.md`, prompts 1 a 7)
-- Prompt 2: auditoría en `plans/auditorias/2026-12-13-unslop.md` (nivel "poca IA") y página privada con el antes y después: https://claude.ai/artifact/NbiPGccgD4hR3a9sNmgcyJ. Decisiones del usuario: precio sin píldora amarilla, quitar las entradas al bajar y las tarjetas que suben, quitar la franja de 4 tarjetas, títulos 700 y 600; Promociones vacía se queda.
-- Prompt 3: con permiso del usuario, `plans/CLAUDE.md` (Tipografía) dice ahora títulos `wdth 125` / 700 y h2 `wdth 112` / 600. Solo cambió esa línea.
-- Web (`public/style.css`, `public/js/comun.js`, `carrito.js`, `portada.js`, `index.html`, `cuenta.html`, `carrito.html`, `producto.html`, `tienda.html`, `promociones.html`, `404.html`, `privacidad.html`, `terminos.html`): precio en texto tinta; sin `.revelar`, sin tarjeta que sube, sin zoom ni botón que sube (solo cambian color y borde; se fue `--sombra-1`); pesos 800→700 y 700→600 (Necutools sin tocar); 95 espacios a la escala de 4 y tokens `--e-1` a `--e-12`; sin la franja `.beneficios` (WhatsApp y pago pasan a la línea del hero); "Agotado" una sola vez; sin punto final en subtítulos de una frase; buscador "Busca playeras, cables…"; Mi cuenta alineada a la izquierda; sin hueco bajo el botón del hero cuando no hay controles; logo completo a 360; "Agregar al carrito" en un renglón y botón de la tarjeta a 44/48 px (estaba en 40); totales del carrito sin partirse; sin iconos en las pestañas de Conócenos.
-- Pruebas en local con Chrome sin ventana: 6 páginas a 1280 y 360 sin scroll horizontal, CLS de 0 a 0.001 y JS sin errores de sintaxis. Cliente temporal de las capturas borrado; quedan 31 clientes, 28 admins, 62 productos y 27 pedidos.
-- App (`Tema.kt`, `Comp.kt`, `Comunes.kt`, `Buscar.kt`, `CarritoP.kt`, `Tienda.kt`, `Inicio.kt`, `Producto.kt`, `CuentaP.kt`, `GuardadosP.kt`, `build.gradle.kts`): pesos 700/600, sin la opción de placa del precio, "Agotado" una vez en la ficha y en promociones, subtítulos y avisos cortos sin punto final; versión 3.1.0 (`versionCode` 19), compila. Sin probar en el teléfono.
 
 ---
 

@@ -3,17 +3,23 @@
  * Pedidos enviados por WhatsApp.
  * Clientes con cuenta: guardar el pedido de un grupo del carrito al tocar "Enviar pedido por WhatsApp"
  * (precios del servidor; de la cuenta solo se guarda su id y la tienda ve el nombre).
+ * El pedido nace "por confirmar": WhatsApp no avisa si la persona pulsó Enviar, así que pasa a "en proceso" cuando la
+ * tienda dice en Necutools que le llegó el mensaje (en un paquete, cuando lo dicen todas). Plan 2026-12-19.
  * Necutools (/api/admin): lista de pedidos, estado (en proceso, pagado, cancelado), edición de los artículos
  * mientras está en proceso, stock que se descuenta al pagar y resumen del dashboard.
  */
 
-const ESTADOS_PEDIDO = ['en_proceso', 'pagado', 'cancelado'];
+const ESTADOS_PEDIDO = ['por_confirmar', 'en_proceso', 'pagado', 'cancelado'];
 // De qué estado a cuál se puede pasar. Al entrar a "pagado" se descuenta el stock; al salir, regresa.
 const TRANSICIONES_PEDIDO = [
+    'por_confirmar' => ['en_proceso', 'pagado', 'cancelado'],
     'en_proceso' => ['pagado', 'cancelado'],
     'pagado' => ['en_proceso', 'cancelado'],
     'cancelado' => ['en_proceso'],
 ];
+// Folio del mensaje de WhatsApp (NK-XXXXXXXX): lo genera el navegador o la app, sin 0, 1, I ni O
+const FOLIO_LETRAS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const FOLIO_VALIDO = '/^[2-9A-HJ-NP-Z]{8}$/D';
 const PERIODOS = [7, 30, 90];
 const PEDIDOS_POR_PAGINA = 20;
 // Un pedido de estudiante no pasa de esto; más grande huele a pedido inventado
@@ -59,8 +65,35 @@ function en_alcance(string $alias, ?int $tienda, ?array $tiendas): array
     return [$sql ? implode(' AND ', $sql) : 'TRUE', $params];
 }
 
+// Pedidos que se ven en la lista: los de sus tiendas y los paquetes que llevan algo de ellas (el dinero de los paquetes
+// solo lo mueve un dueño: ver exigir_pedido_admin)
+function alcance_pedidos(?int $tienda, ?array $tiendas): array
+{
+    [$sql, $params] = en_alcance('pt', $tienda, $tiendas);
+    if ($sql === 'TRUE') return ['TRUE', []];
+    return ["EXISTS (SELECT 1 FROM pedido_tiendas pt WHERE pt.pedido_id = pe.id AND $sql)", $params];
+}
+
+// Las tiendas de cada pedido y cómo va cada una: [pedido_id => [tienda, …]]
+function tiendas_de_pedidos(array $ids): array
+{
+    if (!$ids) return [];
+    $salida = [];
+    foreach (filas('SELECT t.pedido_id, t.stand_id, s.nombre, s.slug, s.whatsapp, t.cliente_envio_en, t.recibido_en, t.listo_en
+                    FROM pedido_tiendas t JOIN stands s ON s.id = t.stand_id
+                    WHERE t.pedido_id IN (' . marcas($ids) . ') ORDER BY s.orden, s.nombre', $ids) as $t) $salida[$t['pedido_id']][] = $t;
+    return $salida;
+}
+
+function folio_nuevo(): string
+{
+    $folio = '';
+    for ($i = 0; $i < 8; $i++) $folio .= FOLIO_LETRAS[random_int(0, strlen(FOLIO_LETRAS) - 1)];
+    return $folio;
+}
+
 const COLUMNAS_PEDIDO = '
-  pe.id, pe.stand_id, s.nombre AS tienda, pe.promocion_id, pr.titulo AS paquete, cl.nombre AS cliente, pe.items, pe.total,
+  pe.id, pe.folio, pe.codigo, pe.descuento, pe.stand_id, s.nombre AS tienda, pe.promocion_id, pr.titulo AS paquete, cl.nombre AS cliente, pe.items, pe.total,
   pe.piezas, pe.estado, pe.nota, pe.creado_en';
 const UNIR_PEDIDO = '
   FROM pedidos pe
@@ -68,9 +101,14 @@ const UNIR_PEDIDO = '
   LEFT JOIN promociones pr ON pr.id = pe.promocion_id
   LEFT JOIN clientes cl ON cl.id = pe.cliente_id';
 
-function pedido_admin(array $f, ?array $lineas = null): array
+function pedido_admin(array $f, ?array $lineas = null, array $tiendas = []): array
 {
     return [
+        'folio' => $f['folio'], 'codigo' => $f['codigo'], 'descuento' => (float) $f['descuento'],
+        // Cobrar, editar, cancelar y la nota de un paquete son de los dueños: el dinero es de varias tiendas
+        'puede_cobrar' => $f['stand_id'] !== null || Actual::$admin['rol'] === 'dueno',
+        'tiendas' => array_map(fn($t) => ['stand_id' => $t['stand_id'], 'nombre' => $t['nombre'], 'enviado_en' => fecha_iso($t['cliente_envio_en']),
+            'recibido_en' => fecha_iso($t['recibido_en']), 'listo_en' => fecha_iso($t['listo_en']), 'mia' => puede_editar_stand($t['stand_id'])], $tiendas),
         'id' => $f['id'], 'stand_id' => $f['stand_id'], 'tienda' => $f['tienda'], 'promocion_id' => $f['promocion_id'], 'paquete' => $f['paquete'], 'cliente' => $f['cliente'],
         'items' => $lineas ?? a_lista($f['items']), 'total' => (float) $f['total'], 'piezas' => $f['piezas'], 'estado' => $f['estado'], 'nota' => $f['nota'],
         'creado_en' => fecha_iso($f['creado_en']),
@@ -91,7 +129,7 @@ function lineas_de_pedidos(array $ids): array
                     LEFT JOIN producto_colores c ON c.id = pi.color_id
                     WHERE pi.pedido_id IN (' . marcas($ids) . ') ORDER BY pi.pedido_id, pi.orden, pi.id', $ids);
     $promos = array_values(array_unique(array_filter(array_column($filas, 'promocion_id'))));
-    $contenido = $promos ? filas('SELECT i.promocion_id, i.producto_id, i.cantidad, p.nombre, p.stock
+    $contenido = $promos ? filas('SELECT i.promocion_id, i.producto_id, i.cantidad, p.nombre, p.stock, p.stand_id
                                   FROM promocion_items i JOIN productos p ON p.id = i.producto_id
                                   WHERE i.promocion_id IN (' . marcas($promos) . ') ORDER BY p.nombre', $promos) : [];
     $idsProd = array_values(array_unique(array_column($contenido, 'producto_id')));
@@ -114,7 +152,7 @@ function lineas_de_pedidos(array $ids): array
                 $suyos = array_values(array_filter($colores, fn($c) => $c['producto_id'] === $i['producto_id']));
                 $elegido = null;
                 foreach ($elegidos as $e) if ($e['pedido_item_id'] === $f['id'] && $e['producto_id'] === $i['producto_id']) $elegido = $e['color_id'];
-                return ['producto_id' => $i['producto_id'], 'nombre' => $i['nombre'], 'cantidad' => $i['cantidad'] * $f['cantidad'],
+                return ['producto_id' => $i['producto_id'], 'stand_id' => $i['stand_id'], 'nombre' => $i['nombre'], 'cantidad' => $i['cantidad'] * $f['cantidad'],
                     'stock' => $suyos ? null : $i['stock'], 'color_id' => $elegido,
                     'colores' => array_map(fn($c) => ['id' => $c['id'], 'nombre' => $c['nombre'], 'stock' => $c['stock']], $suyos)];
             }, array_filter($contenido, fn($i) => $i['promocion_id'] === $f['promocion_id'])));
@@ -144,8 +182,10 @@ function guardar_lineas(int $pedidoId, array $lineas): void
         if (!empty($l['color'])) $item += ['color' => $l['color'], 'producto' => $l['producto'] ?? $l['nombre']];
         return $item;
     }, $lineas);
-    q('UPDATE pedidos SET items = ?, total = ?, piezas = ?, actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?',
-      [json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), redondear(array_sum(array_column($lineas, 'subtotal'))),
+    $pedido = fila('SELECT codigo_uso_id, descuento FROM pedidos WHERE id = ?', [$pedidoId]);
+    $descuento = descuento_al_editar($pedido, $lineas);
+    q('UPDATE pedidos SET items = ?, descuento = ?, total = ?, piezas = ?, actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?',
+      [json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $descuento, redondear(array_sum(array_column($lineas, 'subtotal')) - $descuento),
        array_sum(array_column($lineas, 'cantidad')), $pedidoId]);
 }
 
@@ -231,6 +271,19 @@ function exigir_pedido_admin(array $admin, $idRuta, bool $bloquear = false): arr
     return $pedido;
 }
 
+// Una tienda de un pedido, para decir "me llegó" o "mi parte está lista": basta con manejar esa tienda
+function exigir_tienda_pedido($idRuta): array
+{
+    $id = id_valido($idRuta);
+    $pedido = $id ? fila('SELECT id, stand_id, estado FROM pedidos WHERE id = ? FOR UPDATE', [$id]) : null;
+    $tienda = $pedido ? (id_valido(campo('stand_id')) ?? $pedido['stand_id']) : null;
+    $t = $tienda ? fila('SELECT * FROM pedido_tiendas WHERE pedido_id = ? AND stand_id = ?', [$id, $tienda]) : null;
+    if (!$t) throw new ErrorHttp(404, 'Ese pedido no existe o no es de esa tienda.');
+    if (!puede_editar_stand($tienda)) throw new ErrorHttp(403, 'No tienes permiso para cambiar este pedido.');
+    if ($pedido['estado'] === 'cancelado') throw new ErrorHttp(409, 'Este pedido está cancelado. Reábrelo primero.');
+    return [$pedido, $t];
+}
+
 // Lista nueva de artículos de un pedido en proceso. El servidor pone precios y revisa que cada artículo sea
 // de la tienda del pedido (que es de quien edita). Un pedido de paquete solo lleva paquetes.
 function leer_lineas_nuevas(array $pedido, $lista): array
@@ -261,7 +314,8 @@ function leer_lineas_nuevas(array $pedido, $lista): array
                 if ($c) $colores[$p] = $c;
             }
         }
-        $clave = "$tipo-$id-" . ($color ?? 0);
+        ksort($colores); // dos combinaciones de color del mismo paquete son dos renglones
+        $clave = "$tipo-$id-" . ($color ?? 0) . ($colores ? '-k' . implode('.', $colores) : '');
         $previo = $porClave[$clave]['cantidad'] ?? 0;
         $porClave[$clave] = ['tipo' => $tipo, 'id' => $id, 'color' => $color, 'cantidad' => $previo + (int) $cantidad, 'colores' => $colores];
     }
@@ -293,6 +347,7 @@ function leer_lineas_nuevas(array $pedido, $lista): array
             $mejor = mejor_precio($p, $ofertas, $i['cantidad']);
             $lineas[] = ['tipo' => 'producto', 'id' => $p['id'], 'color' => $color['id'] ?? null, 'producto' => $p['nombre'],
                 'nombre' => $color ? "{$p['nombre']} ({$color['nombre']})" : $p['nombre'], 'cantidad' => $i['cantidad'],
+                'subcategoria_id' => $p['subcategoria_id'], 'oferta' => $mejor['oferta'] !== null,
                 'precio' => $p['precio'], 'subtotal' => $mejor['total']];
         }
         return $lineas;
@@ -342,26 +397,38 @@ function rutas_pedidos(): void
         // (el navegador o la app quedan en segundo plano). El campo "captcha" de las apps viejas se ignora.
         $cliente = requiere_comprador();
 
-        $grupo = null;
-        foreach (calcular_carrito(leer_carrito(cuerpo()))['grupos'] as $g) if ($g['clave'] === $clave) $grupo = $g;
-        if (!$grupo) throw dato_invalido('Ese pedido ya no está disponible. Recarga el carrito.');
+        $folio = campo('folio');
+        if ($folio !== null && (!is_string($folio) || !preg_match(FOLIO_VALIDO, $folio))) throw dato_invalido('El folio del pedido no es válido.');
+        $carrito = leer_carrito(cuerpo());
+        $codigos = $cliente ? leer_codigos(cuerpo()) : [];
+        $buscar = function (array $calculo) use ($clave): array {
+            foreach ($calculo['grupos'] as $g) if ($g['clave'] === $clave) return $g;
+            throw dato_invalido('Ese pedido ya no está disponible. Recarga el carrito.');
+        };
+        $grupo = $buscar(calcular_carrito($carrito)); // sin códigos: solo para revisar; el total sale dentro de la transacción
 
-        $items = array_map(function ($i) {
-            $item = ['tipo' => $i['tipo'], 'id' => $i['id'], 'nombre' => $i['nombre'], 'cantidad' => $i['cantidad'], 'subtotal' => $i['subtotal']];
-            if (!empty($i['color'])) $item += ['color' => $i['color']['id'], 'producto' => $i['producto']];
-            return $item;
-        }, $grupo['items']);
-        $piezas = array_sum(array_column($items, 'cantidad'));
-        if ($piezas > MAX_PIEZAS || count($items) > MAX_PRODUCTOS) {
+        $respuesta = fn(array $p, array $extra = []) => ['id' => (int) $p['id'], 'folio' => $p['folio'], 'estado' => $p['estado'], 'total' => (float) $p['total'],
+            'codigo' => $p['codigo'], 'descuento' => (float) $p['descuento'], ...$extra];
+        // El mismo folio de la misma cuenta es el mismo pedido (reintento de la red). De otra cuenta, no se dice de quién es.
+        if ($folio !== null && ($p = fila('SELECT id, folio, estado, total, codigo, descuento, cliente_id FROM pedidos WHERE folio = ?', [$folio]))) {
+            if ($cliente && $p['cliente_id'] === $cliente['id']) return $respuesta($p, ['repetido' => true]);
+            throw new ErrorHttp(409, 'No se pudo guardar el pedido. Recarga el carrito y vuelve a intentar.');
+        }
+
+        $piezas = array_sum(array_column($grupo['items'], 'cantidad'));
+        if ($piezas > MAX_PIEZAS || count($grupo['items']) > MAX_PRODUCTOS) {
             throw dato_invalido('Un pedido puede tener hasta ' . MAX_PIEZAS . ' piezas y ' . MAX_PRODUCTOS . ' productos. Para más, escríbele a la tienda.');
         }
 
-        // El mismo pedido de la misma cuenta en 10 minutos es el mismo (se tocó dos veces el botón).
+        // Sin folio (app vieja), el mismo pedido de la misma cuenta en 10 minutos es el mismo (se tocó dos veces el botón).
+        // Con folio, el reintento ya se reconoció arriba y un folio nuevo es otro mensaje de WhatsApp: otro pedido.
         // Se guarda una huella con HMAC. La IP solo se usa con las cuentas en pausa.
         $huella = hash_hmac('sha256', json_encode([$cliente ? "cliente:{$cliente['id']}" : ip_cliente(), $clave,
-            array_map(fn($i) => [$i['tipo'], $i['id'], $i['color'] ?? null, $i['cantidad']], $items)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), config('secreto'));
-        $previo = valor('SELECT id FROM pedidos WHERE huella = ? AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1', [$huella]);
-        if ($previo) return ['id' => (int) $previo, 'repetido' => true];
+            array_map(fn($i) => [$i['tipo'], $i['id'], $i['color']['id'] ?? null, $i['cantidad'], array_column($i['colores'] ?? [], 'id')], $grupo['items']), $codigos],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), config('secreto'));
+        $previo = $folio !== null ? null : fila("SELECT id, folio, estado, total, codigo, descuento FROM pedidos WHERE huella = ? AND estado <> 'cancelado'
+                        AND creado_en > UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1", [$huella]);
+        if ($previo) return $respuesta($previo, ['repetido' => true]);
 
         // Por cuenta, contado antes de guardar y en una sola consulta (varias peticiones a la vez no pasan del tope)
         if ($cliente && limite_sumar_clave('pedidos-cuenta', hash_hmac('sha256', "cliente:{$cliente['id']}", (string) config('secreto')), UNA_HORA) > MAX_PEDIDOS_POR_CUENTA) {
@@ -376,21 +443,52 @@ function rutas_pedidos(): void
         }
 
         $id = (int) $m[2];
-        $nuevo = en_transaccion(function () use ($m, $id, $items, $grupo, $piezas, $huella, $cliente) {
-            q('INSERT INTO pedidos (stand_id, promocion_id, cliente_id, items, total, piezas, huella) VALUES (?, ?, ?, ?, ?, ?, ?)',
-              [$m[1] === 'tienda' ? $id : null, $m[1] === 'paquete' ? $id : null, $cliente['id'] ?? null,
-               json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $grupo['total'], $piezas, $huella]);
-            $pedidoId = ultimo_id();
-            foreach ($grupo['items'] as $orden => $i) {
-                q('INSERT INTO pedido_items (pedido_id, tipo, producto_id, color_id, promocion_id, nombre, cantidad, precio, subtotal, orden)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                  [$pedidoId, $i['tipo'], $i['tipo'] === 'producto' ? $i['id'] : null, $i['color']['id'] ?? null, $i['tipo'] === 'paquete' ? $i['id'] : null,
-                   mb_substr($i['nombre'], 0, 160), $i['cantidad'], $i['precio'], $i['subtotal'], $orden]);
-            }
-            return $pedidoId;
-        });
-        avisar_tienda($nuevo); // a los vendedores de la tienda, después de responder (app/notificaciones.php)
-        return json_respuesta(['id' => $nuevo], 201);
+        try {
+            $nuevo = en_transaccion(function () use ($m, $id, $carrito, $codigos, $buscar, $piezas, $huella, $cliente, $folio) {
+                // Con los códigos apartados, el descuento se calcula aquí: dos personas no se llevan el último uso
+                bloquear_codigos($codigos);
+                $calculo = calcular_carrito($carrito, $codigos, $cliente);
+                $grupo = $buscar($calculo);
+                $uso = $calculo['usos'][$grupo['clave']] ?? null;
+                $usoId = $uso ? abrir_uso($uso, $cliente) : null;
+                $items = array_map(function ($i) {
+                    $item = ['tipo' => $i['tipo'], 'id' => $i['id'], 'nombre' => $i['nombre'], 'cantidad' => $i['cantidad'], 'subtotal' => $i['subtotal']];
+                    if (!empty($i['color'])) $item += ['color' => $i['color']['id'], 'producto' => $i['producto']];
+                    return $item;
+                }, $grupo['items']);
+                q("INSERT INTO pedidos (folio, stand_id, promocion_id, cliente_id, items, total, piezas, huella, estado, codigo_uso_id, codigo, descuento)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'por_confirmar', ?, ?, ?)",
+                  [$folio ?? folio_nuevo(), $m[1] === 'tienda' ? $id : null, $m[1] === 'paquete' ? $id : null, $cliente['id'] ?? null,
+                   json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $grupo['total'], $piezas, $huella,
+                   $usoId, $grupo['codigo'], $grupo['descuento_codigo']]);
+                $pedidoId = ultimo_id();
+                foreach ($grupo['items'] as $orden => $i) {
+                    q('INSERT INTO pedido_items (pedido_id, tipo, producto_id, color_id, promocion_id, nombre, cantidad, precio, subtotal, orden)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                      [$pedidoId, $i['tipo'], $i['tipo'] === 'producto' ? $i['id'] : null, $i['color']['id'] ?? null, $i['tipo'] === 'paquete' ? $i['id'] : null,
+                       mb_substr($i['nombre'], 0, 160), $i['cantidad'], $i['precio'], $i['subtotal'], $orden]);
+                    $lineaId = ultimo_id();
+                    foreach ($i['colores'] ?? [] as $c) {
+                        q('INSERT INTO pedido_paquete_colores (pedido_item_id, producto_id, color_id) VALUES (?, ?, ?)', [$lineaId, $c['producto_id'], $c['id']]);
+                    }
+                }
+                foreach ($grupo['contactos'] as $c) q('INSERT INTO pedido_tiendas (pedido_id, stand_id) VALUES (?, ?)', [$pedidoId, $c['stand_id']]);
+                return ['pedido' => fila('SELECT id, folio, estado, total, codigo, descuento FROM pedidos WHERE id = ?', [$pedidoId]), 'codigos' => $calculo['codigos']];
+            });
+        } catch (PDOException $e) {
+            // Dos envíos del mismo folio a la vez: ganó el otro, y es el mismo pedido
+            $p = $folio !== null && $cliente && ($e->errorInfo[1] ?? null) === 1062
+                ? fila('SELECT id, folio, estado, total, codigo, descuento FROM pedidos WHERE folio = ? AND cliente_id = ?', [$folio, $cliente['id']]) : null;
+            if (!$p) throw $e;
+            return $respuesta($p, ['repetido' => true]);
+        }
+        avisar_tienda((int) $nuevo['pedido']['id']); // a los vendedores de la tienda, después de responder (app/notificaciones.php)
+        $extra = [];
+        if ($codigos) {
+            $extra['codigo_aplicado'] = $nuevo['pedido']['codigo'] !== null;
+            $extra['codigos'] = $nuevo['codigos'];
+        }
+        return json_respuesta($respuesta($nuevo['pedido'], $extra), 201);
     });
 
     // ================= Necutools: lista de pedidos =================
@@ -399,21 +497,28 @@ function rutas_pedidos(): void
         $tienda = tienda_filtro(consulta('tienda'));
         $estado = consulta('estado') !== null && consulta('estado') !== '' ? v_opcion(consulta('estado'), ESTADOS_PEDIDO, 'un estado') : null;
         $pagina = v_entero(consulta('pagina'), 'La página', 1, 9999, 1);
-        [$alcance, $params] = en_alcance('pe', $tienda, tiendas_de_admin());
+        [$alcance, $params] = alcance_pedidos($tienda, tiendas_de_admin());
         $filtro = "WHERE $alcance";
         $paramsFiltro = $params;
+        // El enlace del mensaje de WhatsApp: ?folio=. Solo sale si es de sus tiendas; si no, la lista llega vacía.
+        $folio = consulta('folio');
+        if ($folio !== null && $folio !== '') {
+            $filtro .= ' AND pe.folio = ?';
+            $paramsFiltro[] = is_string($folio) && preg_match(FOLIO_VALIDO, $folio) ? $folio : '-';
+        }
         if ($estado !== null) {
             $filtro .= ' AND pe.estado = ?';
             $paramsFiltro[] = $estado;
         }
         $lista = filas('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . " $filtro ORDER BY pe.creado_en DESC, pe.id DESC LIMIT " . PEDIDOS_POR_PAGINA . ' OFFSET ?',
             [...$paramsFiltro, ($pagina - 1) * PEDIDOS_POR_PAGINA]);
-        // "pendientes" = pedidos en proceso (el contador del menú de Necutools)
-        $pendientes = (int) valor("SELECT COUNT(*) FROM pedidos pe WHERE $alcance AND pe.estado = 'en_proceso'", $params);
+        // "pendientes" = por confirmar y en proceso (el contador del menú de Necutools)
+        $pendientes = (int) valor("SELECT COUNT(*) FROM pedidos pe WHERE $alcance AND pe.estado IN ('por_confirmar', 'en_proceso')", $params);
         $total = (int) valor("SELECT COUNT(*) FROM pedidos pe $filtro", $paramsFiltro);
         $lineas = lineas_de_pedidos(array_column($lista, 'id'));
+        $tiendasPedido = tiendas_de_pedidos(array_column($lista, 'id'));
         return [
-            'pedidos' => array_map(fn($f) => pedido_admin($f, $lineas[$f['id']] ?? []), $lista), 'pagina' => $pagina,
+            'pedidos' => array_map(fn($f) => pedido_admin($f, $lineas[$f['id']] ?? [], $tiendasPedido[$f['id']] ?? []), $lista), 'pagina' => $pagina,
             'paginas' => max(1, (int) ceil($total / PEDIDOS_POR_PAGINA)), 'total' => $total, 'pendientes' => $pendientes,
         ];
     });
@@ -435,16 +540,58 @@ function rutas_pedidos(): void
                 }
                 if ($antes === 'pagado') devolver_stock($id, $admin);
                 if ($estado === 'pagado') descontar_stock($id, $admin);
+                // Si ya lo atienden o lo cobraron, el mensaje les llegó (también al reabrir uno cancelado sin confirmar)
+                if ($estado !== 'cancelado') {
+                    q('UPDATE pedido_tiendas SET recibido_en = UTC_TIMESTAMP(6), recibido_por = ? WHERE pedido_id = ? AND recibido_en IS NULL', [$admin['id'], $id]);
+                }
             }
             q('UPDATE pedidos SET estado = ?, nota = ?, actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?', [$estado, $nota, $id]);
             anotar($admin, 'editar', 'pedidos', $id, ($estado !== $antes ? "$antes → $estado" : $estado) . ($nota ? ", nota: $nota" : ''));
-            return ['id' => $id, 'estado' => $estado, 'nota' => $nota, 'cambio_estado' => $estado !== $antes,
+            return ['id' => $id, 'estado' => $estado, 'nota' => $nota, 'cambio_estado' => $estado !== $antes, 'confirmado' => $antes === 'por_confirmar' && $estado === 'en_proceso',
                     'nota_nueva' => $nota !== null && $nota !== $pedido['nota']];
         });
         // Al cliente, después de guardar: un aviso por el estado y otro si la nota es nueva o cambió
-        if ($r['cambio_estado']) avisar_cliente($r['id'], 'estado');
+        if ($r['cambio_estado']) avisar_cliente($r['id'], $r['confirmado'] ? 'confirmado' : 'estado');
         if ($r['nota_nueva']) avisar_cliente($r['id'], 'nota');
         return ['id' => $r['id'], 'estado' => $r['estado'], 'nota' => $r['nota']];
+    });
+
+    // ================= Necutools: "Me llegó el WhatsApp" y "Mi parte está lista" =================
+    // Solo por POST y con sesión: abrir el enlace del mensaje (o su vista previa) no confirma nada.
+    post('/api/admin/pedidos/:id/recibido', function ($idRuta) {
+        $admin = requiere_admin();
+        $r = en_transaccion(function () use ($admin, $idRuta) {
+            [$pedido, $t] = exigir_tienda_pedido($idRuta);
+            if ($t['recibido_en'] === null) {
+                q('UPDATE pedido_tiendas SET recibido_en = UTC_TIMESTAMP(6), recibido_por = ? WHERE pedido_id = ? AND stand_id = ?', [$admin['id'], $pedido['id'], $t['stand_id']]);
+                anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Confirmó que le llegó el WhatsApp');
+            }
+            $faltan = (int) valor('SELECT COUNT(*) FROM pedido_tiendas WHERE pedido_id = ? AND recibido_en IS NULL', [$pedido['id']]);
+            $confirmado = $pedido['estado'] === 'por_confirmar' && !$faltan;
+            if ($confirmado) q("UPDATE pedidos SET estado = 'en_proceso', actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?", [$pedido['id']]);
+            return ['id' => $pedido['id'], 'estado' => $confirmado ? 'en_proceso' : $pedido['estado'], 'faltan' => $faltan, 'confirmado' => $confirmado];
+        });
+        if ($r['confirmado']) avisar_cliente($r['id'], 'confirmado');
+        unset($r['confirmado']);
+        return $r;
+    });
+
+    post('/api/admin/pedidos/:id/listo', function ($idRuta) {
+        $admin = requiere_admin();
+        $r = en_transaccion(function () use ($admin, $idRuta) {
+            [$pedido, $t] = exigir_tienda_pedido($idRuta);
+            if ($t['recibido_en'] === null) throw new ErrorHttp(409, 'Primero confirma que te llegó el WhatsApp.');
+            $nueva = $t['listo_en'] === null;
+            if ($nueva) {
+                q('UPDATE pedido_tiendas SET listo_en = UTC_TIMESTAMP(6), listo_por = ? WHERE pedido_id = ? AND stand_id = ?', [$admin['id'], $pedido['id'], $t['stand_id']]);
+                anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Su parte está lista');
+            }
+            $faltan = (int) valor('SELECT COUNT(*) FROM pedido_tiendas WHERE pedido_id = ? AND listo_en IS NULL', [$pedido['id']]);
+            return ['id' => $pedido['id'], 'estado' => $pedido['estado'], 'faltan' => $faltan, 'avisar' => $nueva && !$faltan];
+        });
+        if ($r['avisar']) avisar_cliente($r['id'], 'listo');
+        unset($r['avisar']);
+        return $r;
     });
 
     // ================= Necutools: cambiar los artículos de un pedido en proceso =================
@@ -453,14 +600,14 @@ function rutas_pedidos(): void
         $lista = campo('items');
         $r = en_transaccion(function () use ($admin, $idRuta, $lista) {
             $pedido = exigir_pedido_admin($admin, $idRuta, true);
-            if ($pedido['estado'] !== 'en_proceso') throw new ErrorHttp(409, 'Solo se puede editar un pedido en proceso. Si está pagado, regrésalo a en proceso.');
+            if ($pedido['estado'] !== 'en_proceso') throw new ErrorHttp(409, $pedido['estado'] === 'por_confirmar' ? 'Primero confirma que te llegó el WhatsApp.' : 'Solo se puede editar un pedido en proceso. Si está pagado, regrésalo a en proceso.');
             $lineas = leer_lineas_nuevas($pedido, $lista);
             $antes = array_map(fn($l) => "{$l['cantidad']} × {$l['nombre']}", lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []);
             guardar_lineas($pedido['id'], $lineas);
             $despues = array_map(fn($l) => "{$l['cantidad']} × {$l['nombre']}", $lineas);
             anotar($admin, 'editar', 'pedido_items', $pedido['id'], 'Antes: ' . implode(', ', $antes) . '. Ahora: ' . implode(', ', $despues));
             $f = fila('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . ' WHERE pe.id = ?', [$pedido['id']]);
-            return pedido_admin($f, lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []);
+            return pedido_admin($f, lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? [], tiendas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []);
         });
         if ($r['id'] ?? null) avisar_cliente((int) $r['id'], 'articulos');
         return $r;
@@ -488,10 +635,10 @@ function rutas_pedidos(): void
     post('/api/admin/pedidos/cancelar-viejos', function () {
         $admin = requiere_admin();
         requiere_dueno();
-        $cancelados = ejecutar("UPDATE pedidos SET estado = 'cancelado', nota = COALESCE(nota, 'Cancelado por tener más de 7 días en proceso'),
+        $cancelados = ejecutar("UPDATE pedidos SET estado = 'cancelado', nota = COALESCE(nota, 'Cancelado por tener más de 7 días sin cerrarse'),
                                   actualizado_en = UTC_TIMESTAMP(6)
-                                WHERE estado = 'en_proceso' AND creado_en < UTC_TIMESTAMP(6) - INTERVAL 7 DAY");
-        anotar($admin, 'editar', 'pedidos', null, "Canceló $cancelados pedidos en proceso de más de 7 días");
+                                WHERE estado IN ('por_confirmar', 'en_proceso') AND creado_en < UTC_TIMESTAMP(6) - INTERVAL 7 DAY");
+        anotar($admin, 'editar', 'pedidos', null, "Canceló $cancelados pedidos por confirmar o en proceso de más de 7 días");
         return ['cancelados' => $cancelados];
     });
 
@@ -562,8 +709,9 @@ function rutas_pedidos(): void
                            SUM(CASE WHEN DATE(CONVERT_TZ(r.creado_en, '+00:00', '" . DESFASE_MX . "')) BETWEEN ? AND ? THEN 1 ELSE 0 END) AS nuevas
                     FROM resenas r JOIN productos p ON p.id = r.producto_id
                     WHERE r.visible AND $alcanceProd", [$desde, $fecha, ...$paramsProd]);
+        [$alcanceLista, $paramsLista] = alcance_pedidos($tienda, tiendas_de_admin()); // como la lista de pedidos
         $porHacer = [
-            'pedidos_pendientes' => (int) valor("SELECT COUNT(*) FROM pedidos pe WHERE $alcanceP AND pe.estado = 'en_proceso'", $paramsP),
+            'pedidos_pendientes' => (int) valor("SELECT COUNT(*) FROM pedidos pe WHERE $alcanceLista AND pe.estado IN ('por_confirmar', 'en_proceso')", $paramsLista),
             'sin_foto' => (int) valor("SELECT COUNT(*) FROM productos p WHERE $alcanceProd
                 AND p.imagen IS NULL AND (p.imagen_ruta IS NULL OR p.imagen_ruta LIKE '/imagenes/ejemplos/%')", $paramsProd),
             'texto_ejemplo' => (int) valor("SELECT COUNT(*) FROM productos p WHERE $alcanceProd
@@ -587,7 +735,7 @@ function rutas_pedidos(): void
             'por_tienda' => array_slice($porTienda, 0, 10),
             'por_estado' => array_map(fn($e) => ['estado' => $e, 'pedidos' => $porEstado[$e]], ESTADOS_PEDIDO),
             'productos' => array_slice($top, 0, 5),
-            'recientes' => array_map('pedido_admin', $recientes),
+            'recientes' => array_map(fn($f) => pedido_admin($f), $recientes),
             'por_hacer' => [...$porHacer, 'opiniones_sin_responder' => (int) $op['sin_responder']],
         ];
     });
