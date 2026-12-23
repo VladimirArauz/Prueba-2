@@ -934,13 +934,14 @@ function renderPorConseguir() {
   caja.hidden = !st.conseguir;
   if (!st.conseguir) return;
   const filas = st.conseguir.productos;
-  const num = n => `<td class="cell-num">${n}</td>`;
+  // data-etiqueta: en el celular cada fila se apila y el número lleva su nombre al lado
+  const num = (n, etiqueta) => `<td class="cell-num" data-etiqueta="${etiqueta}">${n}</td>`;
   $("conseguir-tbody").innerHTML = filas.length ? filas.map(f => `
     <tr>
       <td><div class="cell-title">${escapeHTML(f.nombre)}</div><div class="cell-sub">${escapeHTML(f.tienda || "")}${f.existe ? "" : " · Ya no existe"}</div></td>
-      ${num(f.pedidos)}${num(f.piezas)}${num(f.listas)}${num(f.en_preparacion)}
-      <td class="cell-num"><strong>${f.sin_empezar}</strong></td>
-      ${num(f.por_confirmar)}${num(f.stock === null ? "—" : f.stock)}
+      <td class="cell-num conseguir-faltan" data-etiqueta="Sin empezar"><strong>${f.sin_empezar}</strong></td>
+      ${num(f.pedidos, "Pedidos")}${num(f.piezas, "Piezas")}${num(f.listas, "Ya tienes")}${num(f.en_preparacion, "En preparación")}
+      ${num(f.por_confirmar, "Por confirmar")}${num(f.stock === null ? "—" : f.stock, "En stock")}
     </tr>`).join("") : filaVacia(8, "No te falta nada por conseguir.");
 }
 

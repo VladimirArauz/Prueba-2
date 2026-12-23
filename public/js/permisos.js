@@ -69,7 +69,7 @@
       <div class="container aviso-cookies-interior">
         <div>
           <h2 id="aviso-permisos-titulo">Permisos de Necutla</h2>
-          <p>Te avisamos cuando la tienda confirme, pague o cambie tu pedido. Solo pedimos permiso para mandarte notificaciones.</p>
+          <p>Te avisamos cuando la tienda confirme tu pedido, lo tenga listo para entregar o lo cambie. Solo pedimos permiso para mandarte notificaciones.</p>
         </div>
         <div class="aviso-cookies-botones">
           <button type="button" class="btn btn-sm" data-permisos="si">${icon("bell")}Permitir notificaciones</button>

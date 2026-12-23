@@ -1,7 +1,7 @@
 # Pedidos por etapas en Necutools y entrega acordada con el vendedor
 
 - **Fecha:** 2026-12-21
-- **Estado:** en curso
+- **Estado:** aplicado
 - **Prompts:** `plans/prompts/2026-12-21-pedidos-por-etapas-y-entrega-acordada.md`
 - **Alcance:** base de datos, API de pedidos, Necutools (web y app), Mis pedidos (web y app), textos de entrega en la web
   y la app. App 3.3.0. No reemplaza a ningún plan.

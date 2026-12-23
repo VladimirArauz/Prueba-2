@@ -6951,6 +6951,18 @@ img.admin-thumb.foto-completa {
 
 @media (max-width: 640px) {
   .pedido-tengo select { min-height: 44px; }
+  /* Por conseguir en el celular: cada producto en un bloque, con "Sin empezar" primero */
+  .tabla-conseguir,
+  .tabla-conseguir tbody,
+  .tabla-conseguir tr,
+  .tabla-conseguir td { display: block; width: 100%; }
+  .tabla-conseguir thead { display: none; }
+  .tabla-conseguir tr { padding: var(--e-3) 0; border-bottom: 1px solid var(--linea); }
+  .tabla-conseguir tr:last-child { border-bottom: 0; }
+  .tabla-conseguir td { border: 0; padding: var(--e-1) var(--e-4); }
+  .tabla-conseguir td.cell-num { display: flex; justify-content: space-between; gap: var(--e-4); }
+  .tabla-conseguir td.cell-num::before { content: attr(data-etiqueta); color: var(--texto-2); }
+  .tabla-conseguir td.conseguir-faltan::before { color: var(--tinta); font-weight: 600; }
   .pedido-pasos { flex-direction: column; }
 }
 
