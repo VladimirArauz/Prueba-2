@@ -416,6 +416,8 @@ function rutas_clientes(): void
                         'recibido' => $t['recibido_en'] !== null, 'listo' => $t['listo_en'] !== null,
                         'numeros' => $f['estado'] === 'por_confirmar' ? numeros_de($t) : []], $tiendas[$f['id']] ?? []),
                     'nota' => $f['nota'], 'slug' => $f['slug'], 'whatsapp' => $f['slug'] !== null ? numeros_de($f) : [],
+                    // Listo para entregar: en proceso y con todas sus tiendas listas (las piezas por artículo no se le muestran)
+                    'listo' => $f['estado'] === 'en_proceso' && ($tiendas[$f['id']] ?? []) && !array_filter($tiendas[$f['id']], fn($t) => $t['listo_en'] === null),
                 ];
             }, $filas),
             'hay_mas' => $hayMas,

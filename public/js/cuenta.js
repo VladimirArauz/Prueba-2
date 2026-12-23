@@ -313,7 +313,20 @@ function prepararValidacion() {
 }
 
 // ================= Mis pedidos (plan 2026-11-22-app-nativa-mis-pedidos-y-descarga) =================
-const ESTADO_PEDIDO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
+const ESTADO_PEDIDO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", listos: "Listo para entregar", pagado: "Entregado y pagado", cancelado: "Cancelado" };
+
+// Los pasos del pedido (plan 2026-12-21-pedidos-por-etapas-y-entrega-acordada): la tienda marca cuándo ya lo tiene listo
+const PASOS_PEDIDO = ["Lo enviaste", "La tienda lo confirmó", "Listo para entregar", "Entregado y pagado"];
+
+function pasosHTML(p) {
+  if (p.estado === "cancelado") return "";
+  const hecho = p.estado === "pagado" ? 4 : p.estado === "en_proceso" ? (p.listo ? 3 : 2) : 1;
+  return `<ol class="pedido-pasos" aria-label="Avance del pedido">${PASOS_PEDIDO.map((texto, i) => {
+    const listo = i < hecho;
+    return `<li class="${listo ? "is-hecho" : ""}"${i === hecho - 1 ? ' aria-current="step"' : ""}>${listo ? icon("check") : icon("clock")}${texto}</li>`;
+  }).join("")}</ol>
+  ${p.listo && p.estado === "en_proceso" ? '<p class="mis-pedidos-meta">Acuerda la entrega con la tienda por WhatsApp.</p>' : ""}`;
+}
 const misPedidos = { cargando: false, ultimo: null, vistos: 0, porFolio: new Map() };
 
 function fechaPedido(iso) {
@@ -352,12 +365,12 @@ function porConfirmarHTML(p) {
 }
 
 function avanceHTML(p) {
-  if (p.estado !== "en_proceso" || p.tiendas.length < 2) return "";
+  if (p.estado !== "en_proceso" || p.listo || p.tiendas.length < 2) return "";
   return `<ul class="pedido-avance">${p.tiendas.map(t => `<li class="${t.listo ? "envio-hecho" : ""}">${t.listo ? icon("check") : icon("clock")}${escapeHTML(t.nombre)}: ${t.listo ? "lista su parte" : "preparando su parte"}</li>`).join("")}</ul>`;
 }
 
 function tarjetaPedido(p) {
-  const estado = ESTADO_PEDIDO[p.estado] ? p.estado : "en_proceso";
+  const estado = p.estado === "en_proceso" && p.listo ? "listos" : (ESTADO_PEDIDO[p.estado] ? p.estado : "en_proceso");
   const donde = p.paquete ? `Paquete ${p.paquete}` : (p.tienda || "Tienda que ya no existe");
   const lineas = p.items.map(i => `<li><span>${Number(i.cantidad)} × ${escapeHTML(i.nombre)}${i.color && !i.nombre.includes(`(${i.color})`) ? ` (${escapeHTML(i.color)})` : ""}${
     (i.contenido || []).some(c => c.color) ? `<br><span class="mis-pedidos-meta">${i.contenido.filter(c => c.color).map(c => `${escapeHTML(c.nombre)}: ${escapeHTML(c.color)}`).join(" · ")}</span>` : ""
@@ -372,6 +385,7 @@ function tarjetaPedido(p) {
     ${p.nota ? `<p class="mis-pedidos-nota">Nota de la tienda: ${escapeHTML(p.nota)}</p>` : ""}
     <ul class="pedido-items">${lineas}${p.codigo ? `<li><span>Código ${escapeHTML(p.codigo)}</span><span class="precio-num">−${money(p.descuento)}</span></li>` : ""}</ul>
     <p class="mis-pedidos-total">Total <strong class="precio-num">${money(p.total)}</strong></p>
+    ${pasosHTML(p)}
     ${p.estado === "por_confirmar" && p.folio ? porConfirmarHTML(p) : avanceHTML(p)}
   </li>`;
 }

@@ -10,7 +10,7 @@ Cómo se usa:
 - **Archivo** (`plans/memoria/AAAA-MM.md`): los "Cambios hechos" de meses pasados, sin cambiar el texto. Esos archivos
   **no se cargan al inicio**; se leen o se editan solo cuando hace falta. Al empezar un mes nuevo, las entradas del
   mes anterior se pasan a su archivo. Si este archivo pasa de unos 60 000 caracteres, se archiva antes.
-- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, las del 12 y 13, archivadas por tamaño el 2026-12-14, y la del unslop en local del 14, archivada por tamaño el 2026-12-19).
+- Archivos: `plans/memoria/2026-10.md` (octubre de 2026, con el texto completo de los pendientes viejos y la checklist de Render) y `plans/memoria/2026-11.md` (noviembre de 2026: del 1 al 5, archivados por tamaño el 2026-11-08, y del 6 al 30, archivados el 2026-12-04 al empezar el mes) y `plans/memoria/2026-12.md` (diciembre de 2026: las entradas del 4, archivadas por tamaño el 2026-12-12, del 7 al 9, archivadas por tamaño el 2026-12-13, las del 12 y 13, archivadas por tamaño el 2026-12-14, la del unslop en local del 14, archivada por tamaño el 2026-12-19, las otras dos del 14 y la de paquetes en local del 19, archivadas por tamaño el 2026-12-22).
 
 ---
 
@@ -74,12 +74,15 @@ Cómo se usa:
 | `2026-12-13-unslop-diseno-sin-cara-de-ia.md` | Aplicado (prompts 1 a 9): web y app 3.1.0 probadas, subidas a IONOS (2026-12-14), con commit y push de la web | 2026-12-13 |
 | `2026-12-14-direcciones-de-tiendas-borradas.md` | Aplicado y subido a IONOS (2026-12-15), con commit y push | 2026-12-14 |
 | `2026-12-19-paquetes-confirmacion-y-codigos.md` | Aplicado (prompts 1 a 12): web y app 3.2.0 subidas a IONOS (2026-12-19), con commit y push de la web. Falta que el usuario pruebe un pedido real | 2026-12-19 |
+| `2026-12-21-pedidos-por-etapas-y-entrega-acordada.md` | En curso: subido a IONOS con la app 3.3.0 (2026-12-22), con commit y push de la web. Faltan las pruebas en el teléfono | 2026-12-21 |
 
 ---
 
 ## Pendientes
 
 **Regla de trabajo vigente (2026-12-14, pedida por el usuario): nada apagado se alcanza.** Una tienda, producto, servicio, color, foto, promoción o sección oculta, borrada o inactiva no se abre por ningún camino: dirección vieja o guardada, API, foto, vista previa, búsqueda, listas, carrito, pedido, sitemap ni app. Todo plan nuevo que agregue una página, ruta o sección debe decir qué pasa cuando eso se apaga o se borra (404 con `noindex`, sin la plantilla, sin medir la visita y sin decir qué hay oculto) y agregar su caso a las pruebas "APA" de `ataques.js`.
+
+**Pedidos por etapas y entrega acordada (2026-12-22, subido):** (a) **Pruebas en el teléfono conectado** (las pospuso el usuario hasta que él diga): el caso de Vladimir en el Chrome del teléfono (4 pedidos de playeras con 2 empezados, 10 de cargadores con 8 listos, "Por conseguir" con "faltan 2", archivar un cancelado, el aviso al cliente y un atrasado) y la app debug 3.3.0 en Necutools y Mis pedidos, también con letra al 200 %. (b) (Resuelto 2026-12-22: subido a IONOS, ver "Cambios hechos".) **Si se restaura `app/` en otra base, antes hay que correr la sección "Pedidos por etapas y archivar (2026-12-21)" de `schema.sql`:** sin ella fallan la lista de pedidos y Mis pedidos. Respaldo en IONOS: `~/necutla/respaldos/2026-12-22-pedidos-etapas/` con `antes.tar` (22 archivos) y `antes.sql` (99.5 MB, lleva datos personales: borrarlo cuando ya no haga falta), permisos 600. (b2) El usuario actualiza su app normal desde el aviso de versión nueva. (c) Respaldo local previo: `~/respaldos-necutla-local/2026-12-22-antes.sql` (600, lleva datos personales: borrarlo cuando ya no haga falta). (d) Los pedidos de una tienda borrada no tienen avance: un dueño los marca como entregados y pagados o los cancela (el servidor lo dice así). (e) La lista de pedidos de Necutools se apila en tarjetas hasta 1248 px (antes, solo en el celular), porque la tabla con el avance no cabía.
 
 **Paquetes, confirmación del WhatsApp y códigos (2026-12-19, subido):** (a) El usuario actualiza su app desde el aviso, crea un paquete y un código en Necutools y hace un pedido real con su cuenta (Turnstile: en vivo no se probó con sesión). Tampoco se probaron los avisos nuevos ni un envío real por WhatsApp. (b) Siguen los `[COMPLETAR]` de `privacidad.html` y `terminos.html`. (c) La app 3.1.0 sigue pidiendo, pero no pregunta si se envió y muestra "por_confirmar" hasta actualizarse. (d) Respaldo en IONOS: `~/necutla/respaldos/2026-12-19-paquetes/` con `antes.tar` (31 archivos) y `antes.sql` (94.7 MB), permisos 600; y en local `~/respaldos-necutla-local/2026-12-19-antes.sql`. Los `.sql` llevan datos personales: borrarlos cuando ya no hagan falta. (e) **Si se restaura `app/` en otra base, antes hay que correr la parte del 2026-12-19 de `schema.sql`** (y los estados de `pedidos`): sin ella fallan el carrito y los pedidos. (f) Necutla no puede saber sola si se pulsó "Enviar": solo la API oficial de WhatsApp lo haría (fuera del plan). (g) Regenerar la llave VAPID **local** (salió en pantalla en una sesión; la de IONOS es otra). (h) En 48 peticiones a necutla.com, 2 no abrieron la conexión; después, 0 de 25: el mismo corte aislado del 2026-11-08 y 2026-12-15.
 
@@ -184,34 +187,30 @@ Cómo se usa:
 
 ## Cambios hechos
 
+### 2026-12-22: pedidos por etapas subidos a IONOS con la app 3.3.0 (prompt 9)
+- Con permiso del usuario. Los 22 archivos del servidor eran iguales a `5b92b21`; respaldo de archivos y base.
+- Base primero: solo la sección nueva de `schema.sql`, dos veces sin errores; mismos conteos (5 clientes, 4 admins, 22 productos, 8 pedidos) y las 7 columnas nuevas. Después 22 archivos por rsync, idénticos por SHA-256.
+- En vivo: título y descripción sin el Metro, el pie nuevo, 12 páginas a 1280 y 360 sin scroll horizontal ni errores, rutas nuevas en 401 sin sesión, `version.json` 3.3.0 y el APK con el mismo SHA-256.
+
+### 2026-12-22: pedidos por etapas, entrega acordada y app 3.3.0, en local (plan `2026-12-21-pedidos-por-etapas-y-entrega-acordada.md`, prompts 1 a 8)
+- Base: `pedido_items.en_preparacion` y `listas`, `pedido_tiendas.preparando_en`, `pedidos.avance_en` y `archivado_en` (sección nueva de `schema.sql`, corrida dos veces en local con los mismos conteos). Los estados del pedido no cambian: las apps viejas siguen funcionando.
+- Servidor (`app/pedidos.php`, `clientes.php`, `notificaciones.php`, `paginas.php`): pestañas con contador (`etapa`), avance por artículo (`PUT /avance`), partes de paquete (`/preparando`), archivar, "Por conseguir", atrasados de más de 3 días, `listo` en Mis pedidos y aviso al cliente cuando todo queda listo (también al editar el pedido). "Cancelar los de más de 7 días" ya no toca los empezados.
+- Web: Necutools → Pedidos (`necutools.html`, `necutools.js`, `style.css`), Mis pedidos con sus 4 pasos (`cuenta.js`, `cuenta.html`, `comun.js`) y sin "Metro" en ninguna página (pie, portada, ficha, `OG_VERSION` 5). App 3.3.0 (`versionCode` 21): lo mismo en `NtPedidos.kt`, `NtResumen.kt`, `Comp.kt`, `CuentaP.kt` y los textos de entrega; commit `e9c9a5a`, solo local.
+- Pruebas: `ataques.js` 407 de 407 (sección AVA nueva); Chrome a 360, 1200 y 1280 sin scroll horizontal ni errores. La revisión de código encontró 5 fallas (pestaña inicial, "Por conseguir" con otra tienda, pedido sin artículos contado como listo, aviso al editar y el mensaje de una tienda borrada): corregidas y vueltas a probar. La revisión de seguridad no encontró nada. Base local restaurada con los mismos conteos.
+- APK 3.3.0 firmado (`4138b77b…7c167d`), 3 066 054 bytes, SHA-256 `7490b663…1871c555`, en `~/Escritorio/Aplicaciones Móviles/Necutla/Android/` (README al día) y en `public/app/` con `version.json`.
+
+### 2026-12-21: plan de pedidos por etapas y entrega acordada
+- Comentarios de Vladimir sobre Necutools → Pedidos: avance por artículo, pestañas con contador, archivar, lista "Por conseguir", atrasados y aviso al cliente al quedar listo; además, quitar la entrega en el Metro. Decisiones del usuario en el plan. Plan y prompts en `plans/planes/` y `plans/prompts/` (`2026-12-21-pedidos-por-etapas-y-entrega-acordada.md`). Sin cambios de código.
+
 ### 2026-12-19: paquetes, confirmación y códigos subidos a IONOS con la app 3.2.0 (prompt 12)
 - El usuario aprobó los textos legales y la publicación. Los 29 archivos del servidor eran iguales a `63786a3`; respaldo de archivos y base.
 - Base primero: solo la parte nueva de `schema.sql` (no el archivo completo), dos veces sin errores; mismos conteos (5 clientes, 4 admins, 21 productos, 8 pedidos). Después 35 archivos por rsync, idénticos por SHA-256.
 - App 3.2.0 (`versionCode` 20): firma igual (`4138b77b…7c167d`), 3 066 054 bytes, SHA-256 `bdc33cd2…44fbca51`, en la carpeta de versiones (README al día) y en `public/app/`. Commit solo local.
 - En vivo: 10 páginas a 1280 y 360 sin errores ni scroll horizontal, rutas de Necutools en 401 sin sesión, código inexistente con su mensaje y APK con el mismo SHA-256.
 
-### 2026-12-19: paquetes, confirmación del WhatsApp y códigos de descuento, en local (plan `2026-12-19-paquetes-confirmacion-y-codigos.md`)
-- Base: `promociones.clase`, `pedidos.folio` y descuento, `pedido_tiendas`, `codigos`, `codigo_aplica`, `codigo_usos`. Servidor: `app/codigos_descuento.php` (nuevo, único lugar que calcula códigos), `api.php`, `admin.php`, `pedidos.php`, `clientes.php`, `notificaciones.php`, `paginas.php`, `sitemap.php`, `http.php`.
-- Web: `paquetes.html`, `js/paquetes.js` y `js/pedidos.js` (nuevos), carrito, Mi cuenta, portada, Necutools (Paquetes, Códigos y reporte, "Me llegó el WhatsApp", `?folio=`), términos y privacidad. App 3.2.0 (`versionCode` 20): lo mismo, con `data/Envios.kt` y `NtCodigos.kt` nuevos.
-- Estados del pedido: `por_confirmar` → `en_proceso` (cuando confirman todas las tiendas) → `pagado`. El pedido se manda antes de abrir WhatsApp y, si la red falla, se reintenta con el mismo folio sin duplicarse.
-- La revisión de código encontró 11 fallas que se corrigieron (foto de paquete de más de 20 KB, editar juntaba dos combinaciones de color, sin reintento al fallar la red, código que podía volverse general al editarlo, pausar un código usado, entre otras). Además: mandar primero el paquete ya no quita el código de primera compra. La revisión de seguridad no dejó nada abierto.
-- Pruebas: `ataques.js` 399 de 399 en local (secciones PAQ, CNF, COD y APA nuevas); app debug y Chrome en el teléfono del usuario, con números falsos y sin pulsar Enviar; letra al 200 %. Datos de prueba borrados, debug desinstalada, letra en 1.0.
-
 ### 2026-12-16: carpeta nueva para los APK de la app
 - El usuario movió los APK a `~/Escritorio/Aplicaciones Móviles/Necutla/Android/` (19 versiones, de la 1.0.0 a la 3.1.0). Se actualizaron la regla de trabajo de este archivo y el paso del APK en `README.md`. Sin cambios de código.
 - README de la carpeta de versiones al día (lo pidió el usuario): se agregaron de la 2.6.0 a la 3.1.0 (9 versiones).
-
-### 2026-12-14: las direcciones de tiendas y productos borrados u ocultos ya no abren la plantilla (subido a IONOS el 2026-12-15, plan `2026-12-14-direcciones-de-tiendas-borradas.md`)
-- Aviso del usuario: alguien "entró" a Goat Brothers. Esa tienda se borró el 2026-11-28 y sus datos no se alcanzan; su dirección daba 404, pero con la página de tienda vacía y contando la visita. No se confirmó qué vio la persona.
-- `app/paginas.php` (`pagina_no_existe()`), `public/404.html` (la barra lateral marcaba "Promociones") y `scripts/seguridad/ataques.js` (6 pruebas "APA").
-- Pruebas: `ataques.js` 363 de 363 en local y sus datos borrados (quedan 31 clientes, 28 admins, 62 productos y 27 pedidos); Chrome a 1280 y 360 sin scroll horizontal ni errores. La app no cambia: ya avisa "no encontrado" y quita de Guardados lo que da 404 (revisado en el código, sin probar en el teléfono).
-- IONOS (con permiso del usuario): los 2 archivos eran iguales a `afa1a69`; respaldo, subida e idénticos por SHA-256. En vivo: `/t/goat-brothers`, `/t/goatbrother`, `/t/ropa`, `/p/1` y `/p/999999` dan 404 con la página nueva, `noindex` y sin medición; la portada, las 4 tiendas y los 21 productos (44 a 64) en 200. Una petición a `/p/44` no respondió en 25 s y las 5 siguientes sí (0.3 s): el mismo corte aislado que ya se había visto el 2026-11-08.
-
-### 2026-12-14: unslop probado y subido a IONOS con la app 3.1.0 (prompts 8 y 9)
-- Teléfono del usuario (debug contra el XAMPP, sin sesión): bienvenida, Inicio, ficha, Carrito, Tiendas, Buscar y Mi cuenta al 100 % y Inicio y Carrito al 200 %. Se corrigió un punto final que quedaba en el carrito (`CarritoP.kt`). Al final: debug desinstalada, `adb reverse` quitado y letra en 1.0; la app normal no se tocó.
-- App 3.1.0 (`versionCode` 19): firma igual (`4138b77b…7c167d`), 3 016 878 bytes, SHA-256 `d49c2cc3…0c768a61`, en `~/Escritorio/Versiones Necutla Movil/Android/Necutla-3.1.0.apk` y en `public/app/` con `version.json`. Commit solo local.
-- IONOS (lo pidió el usuario): los 15 archivos eran iguales al commit `63affe2`; respaldo, subida e idénticos por SHA-256. En vivo: rutas en 200, `version.json` 3.1.0 y el APK con el mismo SHA-256, sin `price-placa` ni `revelar` en `style.css`, sin la franja en la portada, y 10 páginas sin scroll horizontal con el logo completo a 360.
-- Commit y push de la web.
 
 ---
 

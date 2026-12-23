@@ -1893,6 +1893,119 @@ async function main() {
       const admin = (await pedir("GET", "/api/admin/paquetes", { sesion: dueno })).json.find(x => x.id === id);
       return espera(antes === "true,true,true,true" && oculto === "false,false,false,false" && borrado === oculto && borrar.json.pausados.length === 1 && admin.activa === false, `${antes} | ${oculto} | ${borrado} | ${borrar.texto}`);
     });
+
+    // ===== AVA: pedidos por etapas, avance por artículo, archivar y "Por conseguir" (plan 2026-12-21) =====
+    const playera = await prod(A, "Playera DTF", { precio: 150, stock: 50 });
+    const carga = await prod(A, "Cargador USB-C", { precio: 90, stock: 50 });
+    const confirmar = async (id, sesion = encA, stand = A.id) => pedir("POST", `/api/admin/pedidos/${id}/recibido`, { sesion, body: { stand_id: stand } });
+    const avance = (id, body, sesion = encA) => pedir("PUT", `/api/admin/pedidos/${id}/avance`, { sesion, body });
+    // Por folio: en local hay pedidos viejos que llenan la primera página de cada pestaña
+    const FOLIOS = new Map();
+    const etapaDe = async (id, sesion = dueno) => {
+      for (const etapa of ["nuevos", "preparacion", "listos", "entregados", "cancelados", "archivados"]) {
+        if ((await pedir("GET", `/api/admin/pedidos?etapa=${etapa}&folio=${FOLIOS.get(id)}`, { sesion })).json.pedidos.some(p => p.id === id)) return etapa;
+      }
+      return null;
+    };
+    const cAva = await nuevo("pkava");
+    const pAva = await mandar(cAva, `tienda-${A.id}`, [item(playera, 3), item(carga, 1)]);
+    const lineasDe = async id => (await pedir("GET", `/api/admin/pedidos?folio=${FOLIOS.get(id)}`, { sesion: dueno })).json.pedidos.find(p => p.id === id).items;
+    for (const r of [pAva, pPaq]) FOLIOS.set(r.json.id, r.json.folio);
+    await prueba("AVA", "por confirmar no se avanza; sin sesión, otra tienda o un cliente tampoco", async () => {
+      const l = await lineasDe(pAva.json.id);
+      const antes = await avance(pAva.json.id, { todo: "listo" });
+      await confirmar(pAva.json.id);
+      const rs = [(await avance(pAva.json.id, { todo: "listo" }, encB)).status, (await avance(pAva.json.id, { todo: "listo" }, cAva)).status,
+        (await pedir("PUT", `/api/admin/pedidos/${pAva.json.id}/avance`, { body: { todo: "listo" } })).status];
+      return espera(antes.status === 409 && rs.join() === "403,401,401" && l.every(x => x.en_preparacion === 0 && x.listas === 0), `${antes.status} ${rs}`);
+    });
+    await prueba("AVA", "piezas fuera de rango, artículos ajenos y datos raros → 400 sin tocar nada", async () => {
+      const [a, b] = await lineasDe(pAva.json.id);
+      const otro = (await lineasDe(pPaq.json.id))[0];
+      const malos = [[{ linea: a.linea, en_preparacion: 0, listas: 4 }], [{ linea: a.linea, en_preparacion: 2, listas: 2 }], [{ linea: a.linea, en_preparacion: -1, listas: 0 }],
+        [{ linea: a.linea, en_preparacion: 0.5, listas: 0 }], [{ linea: otro.linea, en_preparacion: 0, listas: 1 }], [{ linea: a.linea, en_preparacion: 0, listas: 1 }, { linea: a.linea, en_preparacion: 0, listas: 1 }],
+        [{ linea: "1 OR 1=1", listas: 1 }], [], "x"];
+      const rs = [];
+      for (const lineas of malos) rs.push((await avance(pAva.json.id, { lineas })).status);
+      rs.push((await avance(pAva.json.id, { todo: "todo" })).status);
+      const l = await lineasDe(pAva.json.id);
+      return espera(rs.every(x => x === 400) && l.every(x => x.listas === 0 && x.en_preparacion === 0) && b, rs.join());
+    });
+    await prueba("AVA", "el avance mueve la pestaña: nuevos → en preparación → listos, y el cliente lo ve listo", async () => {
+      const [a, b] = await lineasDe(pAva.json.id);
+      const e1 = await etapaDe(pAva.json.id);
+      const r = await avance(pAva.json.id, { lineas: [{ linea: a.linea, en_preparacion: 1, listas: 2 }] });
+      const e2 = await etapaDe(pAva.json.id, encA);
+      const mis1 = (await pedir("GET", "/api/clientes/pedidos", { sesion: cAva })).json.pedidos.find(p => p.id === pAva.json.id);
+      await avance(pAva.json.id, { lineas: [{ linea: a.linea, en_preparacion: 0, listas: 3 }, { linea: b.linea, en_preparacion: 0, listas: 1 }] });
+      const e3 = await etapaDe(pAva.json.id);
+      const mis2 = (await pedir("GET", "/api/clientes/pedidos", { sesion: cAva })).json.pedidos.find(p => p.id === pAva.json.id);
+      const sinPiezas = !JSON.stringify(mis2.items).includes("listas");
+      return espera(e1 === "nuevos" && r.status === 200 && r.json.etapa === "preparacion" && e2 === "preparacion" && mis1.listo === false && e3 === "listos" && mis2.listo === true && sinPiezas,
+        `${e1} ${r.status} ${e2} ${mis1.listo} ${e3} ${mis2.listo} ${sinPiezas}`);
+    });
+    await prueba("AVA", "editar el pedido conserva el avance con tope en la cantidad nueva", async () => {
+      const r = await pedir("PUT", `/api/admin/pedidos/${pAva.json.id}/items`, { sesion: encA, body: { items: [item(playera, 2), item(carga, 2)] } });
+      const l = r.json.items;
+      const pl = l.find(x => x.id === playera), ca = l.find(x => x.id === carga);
+      return espera(r.status === 200 && pl.listas === 2 && ca.listas === 1 && r.json.etapa === "preparacion", JSON.stringify(l));
+    });
+    await prueba("AVA", "solo entregados o cancelados se archivan; otra tienda no; el cliente lo sigue viendo y regresa a la lista", async () => {
+      const id = pAva.json.id;
+      const activo = await pedir("POST", `/api/admin/pedidos/${id}/archivar`, { sesion: encA });
+      await pedir("PUT", `/api/admin/pedidos/${id}`, { sesion: encA, body: { estado: "pagado" } });
+      const ajena = await pedir("POST", `/api/admin/pedidos/${id}/archivar`, { sesion: encB });
+      const cli = await pedir("POST", `/api/admin/pedidos/${id}/archivar`, { sesion: cAva });
+      const ok = await pedir("POST", `/api/admin/pedidos/${id}/archivar`, { sesion: encA });
+      const e = await etapaDe(id, encA);
+      const mis = (await pedir("GET", "/api/clientes/pedidos", { sesion: cAva })).json.pedidos.some(p => p.id === id);
+      await pedir("PUT", `/api/admin/pedidos/${id}`, { sesion: encA, body: { estado: "en_proceso" } });
+      const reabierto = await etapaDe(id, encA);
+      return espera(activo.status === 409 && ajena.status === 403 && cli.status === 401 && ok.status === 200 && e === "archivados" && mis && reabierto !== "archivados",
+        `${activo.status} ${ajena.status} ${cli.status} ${ok.status} ${e} ${mis} ${reabierto}`);
+    });
+    await prueba("AVA", "paquetes: cada tienda marca solo su parte; el avance por artículo y archivar no son del encargado", async () => {
+      const q = await mandar(cAva, clavePaq, [itemPaq(1, { [conColor]: rojo })]);
+      const id = q.json.id;
+      FOLIOS.set(id, q.json.folio);
+      const antes = await pedir("POST", `/api/admin/pedidos/${id}/preparando`, { sesion: encA, body: { stand_id: A.id } });
+      await confirmar(id); await confirmar(id, encB, B.id);
+      const ajena = await pedir("POST", `/api/admin/pedidos/${id}/preparando`, { sesion: encA, body: { stand_id: B.id } });
+      const mia = await pedir("POST", `/api/admin/pedidos/${id}/preparando`, { sesion: encA, body: { stand_id: A.id } });
+      const e = await etapaDe(id);
+      const porArticulo = [(await avance(id, { todo: "listo" })).status, (await avance(id, { todo: "listo" }, dueno)).status];
+      const arch = (await pedir("POST", `/api/admin/pedidos/${id}/archivar`, { sesion: encA })).status;
+      const tienda = (await pedir("POST", `/api/admin/pedidos/${pAva.json.id}/preparando`, { sesion: encA, body: { stand_id: A.id } })).status;
+      return espera(antes.status === 409 && ajena.status === 403 && mia.status === 200 && e === "preparacion" && porArticulo.join() === "403,409" && arch === 403 && tienda === 409,
+        `${antes.status} ${ajena.status} ${mia.status} ${e} ${porArticulo} ${arch} ${tienda}`);
+    });
+    await prueba("AVA", "Por conseguir suma por producto, solo de sus tiendas, y aparta lo que falta confirmar", async () => {
+      const ps = [];
+      for (let n = 0; n < 3; n++) {
+        const r = await mandar(cAva, `tienda-${A.id}`, [item(carga, 1)]);
+        FOLIOS.set(r.json.id, r.json.folio);
+        ps.push(r.json.id);
+      }
+      for (const id of ps.slice(0, 2)) await confirmar(id);
+      const l = (await lineasDe(ps[0]))[0];
+      await avance(ps[0], { lineas: [{ linea: l.linea, en_preparacion: 0, listas: 1 }] });
+      const a = (await pedir("GET", "/api/admin/pedidos/por-conseguir", { sesion: encA })).json.productos;
+      const b = (await pedir("GET", "/api/admin/pedidos/por-conseguir", { sesion: encB })).json.productos;
+      const ajena = await pedir("GET", `/api/admin/pedidos/por-conseguir?tienda=${A.id}`, { sesion: encB });
+      const sin = await pedir("GET", "/api/admin/pedidos/por-conseguir");
+      const fila = a.find(x => x.producto_id === carga);
+      // pAva (en proceso, 2 cargadores, 1 listo) + 2 confirmados (1 listo) + 1 por confirmar
+      return espera(fila && fila.piezas === 4 && fila.listas === 2 && fila.sin_empezar === 2 && fila.por_confirmar === 1 && fila.pedidos === 3
+        && !b.some(x => x.producto_id === carga) && ajena.status === 403 && sin.status === 401, `${JSON.stringify(fila)} ${ajena.status} ${sin.status}`);
+    });
+    await prueba("AVA", "pestañas con contador; una pestaña rara → 400; el filtro de estado de las apps viejas sigue", async () => {
+      const r = await pedir("GET", "/api/admin/pedidos?etapa=nuevos", { sesion: encA });
+      const mala = await pedir("GET", `/api/admin/pedidos?etapa=${encodeURIComponent("nuevos' OR '1'='1")}`, { sesion: encA });
+      const viejo = await pedir("GET", "/api/admin/pedidos?estado=en_proceso", { sesion: encA });
+      const e = r.json.etapas;
+      return espera(r.status === 200 && e && ["nuevos", "preparacion", "listos", "entregados", "cancelados", "archivados"].every(k => Number.isInteger(e[k]))
+        && r.json.pendientes === e.nuevos + e.preparacion && mala.status === 400 && viejo.status === 200 && viejo.json.pedidos.every(p => p.estado === "en_proceso"), `${r.texto.slice(0, 120)} ${mala.status}`);
+    });
   }
 
   // ---------- Errores sin detalles ----------

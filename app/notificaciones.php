@@ -323,16 +323,17 @@ function avisar_cliente(int $pedidoId, string $tipo): void
         $tienda = nombre_tienda_pedido($p);
         $titulo = match ($tipo) {
             'estado' => "Tu pedido #{$p['id']} de $tienda " . match ($p['estado']) {
-                'pagado' => 'ya está pagado', 'cancelado' => 'fue cancelado', default => 'volvió a estar en proceso',
+                'pagado' => 'ya está entregado y pagado', 'cancelado' => 'fue cancelado', default => 'volvió a estar en proceso',
             },
             'confirmado' => "Ya recibieron tu pedido #{$p['id']} de $tienda",
-            'listo' => "Tu pedido #{$p['id']} de $tienda está listo",
+            'listo' => "Tu pedido #{$p['id']} de $tienda está listo para entregar",
             'nota' => "$tienda te dejó una nota en tu pedido #{$p['id']}",
             default => "$tienda ajustó las piezas de tu pedido #{$p['id']}",
         };
         $cuerpo = match ($tipo) {
             'nota' => mb_strimwidth((string) $p['nota'], 0, 120, '…'),
             'estado' => $p['estado'] === 'cancelado' && $p['nota'] ? mb_strimwidth((string) $p['nota'], 0, 120, '…') : 'Toca para ver el pedido en Mis pedidos.',
+            'listo' => 'Acuerda la entrega con la tienda por WhatsApp.',
             default => 'Toca para ver cómo quedó en Mis pedidos.',
         };
         mandar_a($destinos, ['titulo' => $titulo, 'cuerpo' => $cuerpo, 'url' => '/cuenta.html?sub=pedidos', 'destino' => 'mis-pedidos',

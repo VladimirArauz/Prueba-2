@@ -217,13 +217,27 @@
           <div class="form-actions" data-avisos-botones></div>
         </div>
             <h3>Pedidos enviados por WhatsApp</h3>
-            <p>Cada vez que un cliente toca "Enviar pedido por WhatsApp" se guarda aquí "Por confirmar", con su folio y el nombre de su cuenta. Toca "Me llegó el WhatsApp" cuando tengas su mensaje: pasa a en proceso y el cliente recibe el aviso. Mientras está en proceso puedes cambiar las piezas o los artículos. Al marcarlo como pagado, el stock baja solo; si lo regresas a en proceso o lo cancelas, el stock vuelve.</p>
-            <div class="tabs dash-estados" id="pedidos-estados" role="group" aria-label="Filtrar pedidos por estado">
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="" aria-pressed="true">Todos</button>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="por_confirmar" aria-pressed="false">Por confirmar</button>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="en_proceso" aria-pressed="false">En proceso</button>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="pagado" aria-pressed="false">Pagados</button>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-estado" data-estado="cancelado" aria-pressed="false">Cancelados</button>
+            <p>Cada pedido llega a Nuevos. Toca "Me llegó el WhatsApp" cuando tengas el mensaje. Después marca cada artículo: "Empecé" cuando lo mandas a hacer o vas a comprarlo, y "Ya lo tengo" cuando solo falta entregarlo. Al marcarlo como entregado y pagado, el stock baja solo.</p>
+            <div class="tabs dash-estados" id="pedidos-estados" role="group" aria-label="Pedidos por etapa">
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="nuevos" aria-pressed="true">Nuevos<span class="tab-num">0</span></button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="preparacion" aria-pressed="false">En preparación<span class="tab-num">0</span></button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="listos" aria-pressed="false">Listos para entregar<span class="tab-num">0</span></button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="entregados" aria-pressed="false">Entregados<span class="tab-num">0</span></button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="cancelados" aria-pressed="false">Cancelados<span class="tab-num">0</span></button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-etapa" data-etapa="archivados" aria-pressed="false">Archivados<span class="tab-num">0</span></button>
+            </div>
+            <div class="form-actions pedidos-herramientas">
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-conseguir" aria-expanded="false" aria-controls="pedidos-conseguir"><svg class="icon" aria-hidden="true"><use href="#i-clipboard-list"></use></svg>Por conseguir</button>
+            </div>
+            <div class="pedidos-conseguir" id="pedidos-conseguir" hidden>
+              <h4 id="conseguir-title" tabindex="-1">Por conseguir</h4>
+              <p>Lo que piden tus pedidos activos, sumado por producto. "Sin empezar" es lo que te falta conseguir o mandar a hacer. Lo que falta confirmar va aparte porque podría no llegar.</p>
+              <div class="admin-table-wrap">
+                <table class="admin-table tabla-conseguir">
+                  <thead><tr><th>Producto</th><th class="cell-num">Pedidos</th><th class="cell-num">Piezas</th><th class="cell-num">Ya tienes</th><th class="cell-num">En preparación</th><th class="cell-num">Sin empezar</th><th class="cell-num">Por confirmar</th><th class="cell-num">En stock</th></tr></thead>
+                  <tbody id="conseguir-tbody"></tbody>
+                </table>
+              </div>
             </div>
             <div id="pedidos-folio"></div>
             <div class="admin-table-wrap">
@@ -234,7 +248,7 @@
             </div>
             <div class="dash-paginas" id="pedidos-paginas"></div>
             <div class="form-actions" data-solo-dueno hidden>
-              <button type="button" class="btn secondary btn-sm" data-action="pedidos-cancelar-viejos">Cancelar los pendientes de más de 7 días</button>
+              <button type="button" class="btn secondary btn-sm" data-action="pedidos-cancelar-viejos">Cancelar los pedidos sin empezar de más de 7 días</button>
             </div>
           </div>
 
@@ -593,7 +607,7 @@
                 <div class="form-group"><label for="cod-total">Límite total de usos (opcional)</label><input id="cod-total" name="limite_total" type="number" min="1" max="100000" step="1" placeholder="Sin límite"></div>
                 <div class="form-group"><label for="cod-persona">Usos por persona</label><input id="cod-persona" name="limite_persona" type="number" min="1" max="1000" step="1" value="1" placeholder="Sin límite"></div>
                 <div class="form-group"><label for="cod-minimo">Compra mínima en pesos (opcional)</label><input id="cod-minimo" name="minimo" type="number" min="1" step="0.50" placeholder="Sin mínimo" data-fijo><span class="form-hint">Cuenta solo los productos a los que aplica.</span></div>
-                <div class="form-group full-width"><label for="cod-desc">Descripción (solo se ve aquí)</label><input id="cod-desc" name="descripcion" maxlength="160" placeholder="Ej. Para los que vienen del cartel del metro"></div>
+                <div class="form-group full-width"><label for="cod-desc">Descripción (solo se ve aquí)</label><input id="cod-desc" name="descripcion" maxlength="160" placeholder="Ej. Para los que vienen del cartel de la escuela"></div>
                 <div class="form-group full-width">
                   <div class="check-group">
                     <label><input type="checkbox" name="primera_compra" data-fijo> <span id="cod-primera-texto">Solo para la primera compra</span></label>
@@ -914,7 +928,7 @@
           <p>Cada tienda tiene sus propios vendedores: tu pedido les llega directo por WhatsApp.</p>
           <p class="footer-hours">
             <svg class="icon" aria-hidden="true"><use href="#i-map-pin"></use></svg>
-            Líneas azul y naranja del Metro&nbsp;CDMX
+            La entrega la acuerdas con el vendedor
           </p>
           <p class="footer-hours">
             <svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>

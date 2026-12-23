@@ -15,11 +15,11 @@ const PAGINAS_FIJAS = [
 ];
 
 // Se sube cuando cambian las cabeceras de las imágenes: la caché de IONOS guarda cada dirección con las de antes
-const OG_VERSION = '4';
+const OG_VERSION = '5';
 
 const OG_GENERAL = [
     'titulo' => 'Necutla: tiendas de estudiantes con pedidos por WhatsApp',
-    'descripcion' => 'Directorio de tiendas de estudiantes con entrega en las líneas azul y naranja del Metro de la CDMX: ropa, tecnología, dulces, papelería, regalos y más. Arma tu carrito y manda tu pedido por WhatsApp directo al vendedor.',
+    'descripcion' => 'Directorio de tiendas de estudiantes: ropa, tecnología, dulces, papelería, regalos y más. Arma tu carrito y manda tu pedido por WhatsApp directo al vendedor.',
     'imagen' => '/imagenes/og-necutla.png',
     'ancho' => 1200,
     'alto' => 630,

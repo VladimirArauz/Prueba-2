@@ -36,7 +36,7 @@ function renderProducto() {
   $("producto-oferta").textContent = p.oferta ? detalleOferta(p.oferta) : "";
   $("producto-precio").innerHTML = precioProducto(p);
   // Ficha con menos texto (plan 2026-12-04-ficha-menus-y-subir-fotos): el precio es el número principal y
-  // la entrega va en una sola tarjeta; los servicios no se entregan en el Metro
+  // la entrega va en una sola tarjeta; los servicios no llevan entrega
   const esServicio = p.tipo === "servicio";
   $("producto-precio-nota").hidden = esServicio || p.precio_modo === "cotizar";
   $("producto-entrega").hidden = esServicio;

@@ -13,7 +13,10 @@ const NOMBRES_ICONOS = {
 };
 const NOMBRE_TIPO_OFERTA = { porcentaje: "Descuento", precio_especial: "Precio especial", dos_por_uno: "2x1" };
 const NOMBRE_CLASE_OFERTA = { semanal: "Semanal", temporada: "De temporada", remate: "Remate" };
-const NOMBRE_ESTADO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", pagado: "Pagado", cancelado: "Cancelado" };
+const NOMBRE_ESTADO = { por_confirmar: "Por confirmar", en_proceso: "En proceso", pagado: "Entregado y pagado", cancelado: "Cancelado" };
+// Pestañas de Pedidos (plan 2026-12-21-pedidos-por-etapas-y-entrega-acordada): salen del avance de cada artículo
+const NOMBRE_ETAPA = { nuevos: "Nuevo", preparacion: "En preparación", listos: "Listo para entregar", entregados: "Entregado y pagado", cancelados: "Cancelado", archivados: "Archivado" };
+const ETAPAS_ACTIVAS = ["nuevos", "preparacion", "listos"];
 const TITULOS_PANEL = {
   resumen: "Resumen", pedidos: "Pedidos", tiendas: "Tiendas", productos: "Productos y servicios",
   ofertas: "Ofertas de la tienda", resenas: "Opiniones", promociones: "Promociones generales",
@@ -30,8 +33,10 @@ const st = {
   sesion: null,
   panel: "resumen",
   resumen: null,
-  pedidos: { pedidos: [], pagina: 1, paginas: 1, total: 0, pendientes: 0 },
-  pedidosEstado: "",
+  pedidos: { pedidos: [], pagina: 1, paginas: 1, total: 0, pendientes: 0, etapas: {} },
+  pedidosEtapa: "nuevos",
+  pedidosEtapaElegida: false,
+  conseguir: null,
   pedidosFolio: "",
   pedidosPagina: 1,
   editorPedido: null,
@@ -465,6 +470,7 @@ async function cargarTodo() {
       api("/admin/codigos"), api(rutaResumen()), api(rutaPedidos())
     ]);
     Object.assign(st, { iconos, tiendas, productos, ofertas, resenas, codigos, resumen, pedidos });
+    await elegirEtapaInicial();
     if (esDueno()) {
       [st.promos, st.paquetes, st.usuarios] = await Promise.all([api("/admin/promociones"), api("/admin/paquetes"), api("/admin/usuarios")]);
     }
@@ -514,8 +520,9 @@ function rutaResumen() {
 function rutaPedidos() {
   const params = new URLSearchParams({ pagina: st.pedidosPagina });
   if ($("dash-tienda").value) params.set("tienda", $("dash-tienda").value);
-  if (st.pedidosEstado) params.set("estado", st.pedidosEstado);
+  // Con el folio del mensaje se busca en todas las pestañas
   if (st.pedidosFolio) params.set("folio", st.pedidosFolio);
+  else params.set("etapa", st.pedidosEtapa);
   return `/admin/pedidos?${params}`;
 }
 
@@ -547,6 +554,12 @@ function fechaPedido(iso) {
 
 function estadoPedido(estado) {
   return `<span class="status-badge is-${estado}">${NOMBRE_ESTADO[estado]}</span>`;
+}
+
+// En la lista, la pestaña del pedido; "Por confirmar" se queda con su nombre
+function etapaPedido(p) {
+  if (p.estado === "por_confirmar" || !NOMBRE_ETAPA[p.etapa]) return estadoPedido(p.estado);
+  return `<span class="status-badge is-${p.etapa}">${NOMBRE_ETAPA[p.etapa]}</span>`;
 }
 
 function tiendaPedido(p) {
@@ -585,9 +598,9 @@ function renderResumen({ animar = false } = {}) {
       `<div class="kpi-cambio"><span>${cal.nuevas === 1 ? "1 opinión nueva" : `${cal.nuevas} opiniones nuevas`} en el periodo</span></div>`)
   ].join("");
 
-  const totalEstados = r.por_estado.reduce((suma, e) => suma + e.pedidos, 0);
-  $("leyenda-estados").innerHTML = totalEstados ? r.por_estado.map(e => `
-    <li><span class="punto is-${e.estado}" aria-hidden="true"></span>${NOMBRE_ESTADO[e.estado]}<strong>${e.pedidos}</strong></li>`).join("") : "";
+  const totalEtapas = r.por_etapa.reduce((suma, e) => suma + e.pedidos, 0);
+  $("leyenda-estados").innerHTML = totalEtapas ? r.por_etapa.map(e => `
+    <li><span class="punto is-${e.etapa}" aria-hidden="true"></span>${NOMBRE_ETAPA[e.etapa]}<strong>${e.pedidos}</strong></li>`).join("") : "";
 
   $("resumen-productos").innerHTML = r.productos.length ? r.productos.map((p, n) => `
     <li>
@@ -601,7 +614,7 @@ function renderResumen({ animar = false } = {}) {
       <td><div class="cell-title">Pedido ${p.id}</div><div class="cell-sub">${escapeHTML(fechaPedido(p.creado_en))}</div></td>
       <td>${escapeHTML(tiendaPedido(p))}</td>
       <td class="cell-price">${money(p.total)}</td>
-      <td>${estadoPedido(p.estado)}</td>
+      <td>${etapaPedido(p)}</td>
     </tr>`).join("") : filaVacia(4, "Aún no hay pedidos. Comparte el enlace de tu tienda para recibir los primeros.");
 
   const t = r.por_hacer;
@@ -637,12 +650,12 @@ function renderGraficas({ animar = false } = {}) {
     $("grafica-dias").innerHTML = vacio("Aún no hay pedidos en este periodo. Comparte el enlace de tu tienda para recibir los primeros.");
   }
 
-  if (r.por_estado.some(e => e.pedidos)) {
+  if (r.por_etapa.some(e => e.pedidos)) {
     graficaDona($("grafica-estados"), {
-      titulo: "Pedidos del periodo por estado",
-      etiquetas: r.por_estado.map(e => NOMBRE_ESTADO[e.estado]),
-      valores: r.por_estado.map(e => e.pedidos),
-      colores: ["senal", "tinta", "linea"]
+      titulo: "Pedidos del periodo por etapa",
+      etiquetas: r.por_etapa.map(e => NOMBRE_ETAPA[e.etapa]),
+      valores: r.por_etapa.map(e => e.pedidos),
+      colores: ["hoja", "senal", "tinta-2", "tinta", "linea", "gis"]
     }, { animar });
   } else {
     $("grafica-estados").innerHTML = vacio("Sin pedidos en el periodo.");
@@ -671,6 +684,7 @@ async function cambiarFiltrosDash() {
   pintarEsqueletosDash();
   try {
     [st.resumen, st.pedidos] = await Promise.all([api(rutaResumen()), api(rutaPedidos())]);
+    if (st.conseguir) await cargarPorConseguir();
   } catch (error) {
     // Se vuelve a pintar lo que ya había para quitar los esqueletos
     renderResumen();
@@ -684,14 +698,15 @@ async function cambiarFiltrosDash() {
 
 // ================= Pedidos =================
 function renderPedidos() {
-  document.querySelectorAll('#pedidos-estados [data-action="pedidos-estado"]').forEach(btn => {
-    const activo = btn.dataset.estado === st.pedidosEstado;
-    btn.setAttribute("aria-pressed", String(activo));
+  const etapas = st.pedidos.etapas || {};
+  document.querySelectorAll('#pedidos-estados [data-action="pedidos-etapa"]').forEach(btn => {
+    btn.setAttribute("aria-pressed", String(!st.pedidosFolio && btn.dataset.etapa === st.pedidosEtapa));
+    btn.querySelector(".tab-num").textContent = String(etapas[btn.dataset.etapa] || 0);
   });
   const { pedidos, pagina, paginas, total } = st.pedidos;
   $("pedidos-folio").innerHTML = st.pedidosFolio ? `
     <div class="notice">${icon("receipt")}<div>
-      <span>${pedidos.length ? `Este es el pedido NK-${escapeHTML(st.pedidosFolio)} del mensaje de WhatsApp.` : `El pedido NK-${escapeHTML(st.pedidosFolio)} no está en tus tiendas. Si el cliente lo acaba de enviar, vuelve a cargar la página en un momento; también puede ser de otra tienda.`}</span>
+      <span>${pedidos.length ? `Este es el pedido NK-${escapeHTML(st.pedidosFolio)} del mensaje de WhatsApp.` : `El pedido NK-${escapeHTML(st.pedidosFolio)} no está en tus tiendas. Si el cliente lo acaba de enviar, vuelve a cargar la página en un momento; también puede ser de una tienda que no manejas.`}</span>
       <div class="wa-more"><button type="button" class="btn secondary btn-sm" data-action="pedidos-sin-folio">Ver todos los pedidos</button></div>
     </div></div>` : "";
   $("pedidos-tbody").innerHTML = st.pedidosFolio && !pedidos.length ? "" : pedidos.length ? pedidos.map(p => `
@@ -701,20 +716,29 @@ function renderPedidos() {
         ${p.folio ? `<div class="cell-sub">NK-${escapeHTML(p.folio)}</div>` : ""}
         <div class="cell-sub">${escapeHTML(fechaPedido(p.creado_en))}</div>
         <div class="cell-sub">${escapeHTML(tiendaPedido(p))}</div>
+        ${p.atrasado_dias ? `<div class="pedido-nota pedido-atrasado">${icon("clock")}Lleva ${p.atrasado_dias} días sin avanzar</div>` : ""}
       </td>
       <td>${escapeHTML(p.cliente || "Sin cuenta")}</td>
-      <td><ul class="pedido-items">${p.items.map(i => `<li>${i.cantidad} × ${escapeHTML(i.nombre)}${contenidoPaquete(i)}${p.estado === "en_proceso" || p.estado === "por_confirmar" ? avisoStock(i) : ""}</li>`).join("")}</ul></td>
+      <td><ul class="pedido-items">${p.items.map(i => `<li>${i.cantidad} × ${escapeHTML(i.nombre)}${contenidoPaquete(i)}${p.estado === "en_proceso" || p.estado === "por_confirmar" ? avisoStock(i) : ""}${avanceLinea(p, i)}</li>`).join("")}</ul></td>
       <td class="cell-price">${money(p.total)}<div class="cell-sub">${p.piezas} ${p.piezas === 1 ? "pieza" : "piezas"}</div>${p.codigo ? `<div class="cell-sub">Código ${escapeHTML(p.codigo)}: −${money(p.descuento)}</div>` : ""}</td>
-      <td>${estadoPedido(p.estado)}${avancePedido(p)}${p.nota ? `<div class="pedido-nota">${escapeHTML(p.nota)}</div>` : ""}</td>
+      <td>${etapaPedido(p)}${avancePedido(p)}${p.nota ? `<div class="pedido-nota">${escapeHTML(p.nota)}</div>` : ""}</td>
       <td class="col-actions"><div class="pedido-acciones">${accionesPedido(p)}</div></td>
-    </tr>`).join("") : filaVacia(6, st.pedidosEstado
-      ? "No hay pedidos con este estado."
-      : "Aún no hay pedidos. Cuando un cliente envíe su carrito por WhatsApp, aparecerá aquí.");
+    </tr>`).join("") : filaVacia(6, VACIO_ETAPA[st.pedidosEtapa] || "No hay pedidos aquí.");
   $("pedidos-paginas").innerHTML = paginas > 1 ? `
     <button type="button" class="btn secondary btn-sm" data-action="pedidos-pagina" data-pagina="${pagina - 1}" ${pagina <= 1 ? "disabled" : ""}>${icon("arrow-left")}Anteriores</button>
     <span>Página ${pagina} de ${paginas} · ${total} pedidos</span>
     <button type="button" class="btn secondary btn-sm" data-action="pedidos-pagina" data-pagina="${pagina + 1}" ${pagina >= paginas ? "disabled" : ""}>Siguientes${icon("chevron-right")}</button>` : "";
+  renderPorConseguir();
 }
+
+const VACIO_ETAPA = {
+  nuevos: "No hay pedidos nuevos. Cuando un cliente envíe su carrito por WhatsApp, aparecerá aquí.",
+  preparacion: "No hay pedidos en preparación. Toca \u201cEmpecé\u201d en un artículo cuando lo mandes a hacer o vayas a comprarlo.",
+  listos: "No hay pedidos listos para entregar.",
+  entregados: "Aún no hay pedidos entregados.",
+  cancelados: "No hay pedidos cancelados.",
+  archivados: "No hay pedidos archivados. Los entregados y cancelados que quites de tu lista aparecen aquí."
+};
 
 function quitarFolio() {
   if (!st.pedidosFolio) return;
@@ -722,9 +746,22 @@ function quitarFolio() {
   history.replaceState(null, "", "/necutools.html?seccion=pedidos");
 }
 
+// Solo con la primera carga: Nuevos o, si está vacía, la primera pestaña activa con pedidos
+async function elegirEtapaInicial() {
+  if (st.pedidosEtapaElegida || st.pedidosFolio) return;
+  st.pedidosEtapaElegida = true;
+  if (st.pedidos.pedidos.length) return;
+  const otra = ETAPAS_ACTIVAS.find(e => (st.pedidos.etapas || {})[e]);
+  if (otra && otra !== st.pedidosEtapa) {
+    st.pedidosEtapa = otra;
+    st.pedidos = await api(rutaPedidos());
+  }
+}
+
 async function cargarPedidos() {
   try {
     st.pedidos = await api(rutaPedidos());
+    await elegirEtapaInicial();
   } catch (error) {
     return manejarError(error);
   }
@@ -754,57 +791,157 @@ function contenidoPaquete(i) {
     return `${c.cantidad} × ${escapeHTML(c.nombre)}${color ? ` (${escapeHTML(color.nombre)})` : ""}`;
   }).join(", ")}</div>`;
 }
+// Debajo de cada artículo de un pedido en proceso: cuántas piezas tienes y, si lo manejas, los botones
+function avanceLinea(p, i) {
+  if (p.estado !== "en_proceso" || i.tipo !== "producto" || !p.stand_id) return "";
+  const cant = i.cantidad, listas = i.listas || 0, prep = i.en_preparacion || 0;
+  const texto = listas === cant ? "Ya lo tienes" : listas || prep ? `${listas} de ${cant} ${cant === 1 ? "lista" : "listas"}${prep ? ` · ${prep} en preparación` : ""}` : "Sin empezar";
+  if (!p.puede_avanzar) return `<div class="pedido-nota">${texto}</div>`;
+  const boton = (clase, txt, icono, nPrep, nListas) =>
+    `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-avance" data-id="${p.id}" data-linea="${i.linea}" data-prep="${nPrep}" data-listas="${nListas}">${icono ? icon(icono) : ""}${txt}</button>`;
+  const botones = [
+    cant - listas - prep > 0 ? boton("secondary", "Empecé", "clock", cant - listas, listas) : "",
+    listas < cant ? boton("secondary", "Ya lo tengo", "check", 0, cant) : "",
+    listas || prep ? boton("ghost", "Deshacer", "", 0, 0) : ""
+  ].join("");
+  const tengo = cant > 1 ? `<label class="pedido-tengo">Tengo
+      <select data-avance-select data-id="${p.id}" data-linea="${i.linea}" data-prep="${prep}" aria-label="Piezas listas de ${escapeHTML(i.nombre)}">
+        ${Array.from({ length: cant + 1 }, (_, n) => `<option value="${n}"${n === listas ? " selected" : ""}>${n}</option>`).join("")}
+      </select> de ${cant}</label>` : "";
+  return `<div class="pedido-avance-linea"><span class="pedido-nota">${texto}</span><div class="pedido-avance-botones">${botones}${tengo}</div></div>`;
+}
 
 // Debajo del estado: si el cliente dice que lo envió y, en los paquetes, cómo va cada tienda
 function avancePedido(p) {
   if (p.estado !== "por_confirmar" && p.estado !== "en_proceso") return "";
-  if (p.tiendas.length < 2) {
+  if (p.stand_id) {
     return p.estado === "por_confirmar" && p.tiendas[0] && p.tiendas[0].enviado_en ? `<div class="pedido-nota">El cliente dice que lo envió</div>` : "";
   }
-  return p.tiendas.map(t => `<div class="pedido-nota">${escapeHTML(t.nombre)}: ${t.listo_en ? "su parte está lista" : t.recibido_en ? "le llegó el WhatsApp"
-    : t.enviado_en ? "falta confirmar (el cliente dice que lo envió)" : "falta confirmar"}</div>`).join("");
+  return p.tiendas.map(t => `<div class="pedido-nota">${escapeHTML(t.nombre)}: ${t.listo_en ? "su parte está lista" : t.preparando_en ? "está preparando su parte"
+    : t.recibido_en ? "le llegó el WhatsApp" : t.enviado_en ? "falta confirmar (el cliente dice que lo envió)" : "falta confirmar"}</div>`).join("");
 }
 
-// Confirmar y "mi parte está lista" son por tienda; un dueño maneja todas y las ve por su nombre
-function botonesTienda(p, accion, texto, faltan, clase) {
-  return faltan.map(t => `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-tienda" data-paso="${accion}" data-id="${p.id}" data-stand="${t.stand_id}">${icon("check")}${
-    escapeHTML(p.tiendas.length > 1 ? `${accion === "listo" ? "Parte lista:" : "Llegó a"} ${t.nombre}` : texto)}</button>`).join("");
+// Confirmar y el avance de un paquete son por tienda; un dueño maneja todas y las ve por su nombre
+function botonesTienda(p, accion, texto, prefijo, faltan, clase, { deshacer = false, icono = "check" } = {}) {
+  return faltan.map(t => `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-tienda" data-paso="${accion}" data-id="${p.id}" data-stand="${t.stand_id}"${deshacer ? ' data-deshacer="1"' : ""}>${icono ? icon(icono) : ""}${
+    escapeHTML(p.tiendas.length > 1 ? `${prefijo} ${t.nombre}` : texto)}</button>`).join("");
 }
 
-// Un solo botón principal por pedido: "Me llegó el WhatsApp" mientras está por confirmar y "Marcar como pagado" en proceso
+// Botones de la parte de cada tienda en un paquete (las que maneja quien está en Necutools)
+function partesPaquete(p) {
+  if (p.stand_id || (p.estado !== "en_proceso" && p.estado !== "por_confirmar")) return "";
+  const mias = p.tiendas.filter(t => t.mia && t.recibido_en);
+  return botonesTienda(p, "preparando", "Empecé mi parte", "Empecé:", mias.filter(t => !t.preparando_en && !t.listo_en), "secondary", { icono: "clock" })
+    + botonesTienda(p, "listo", "Mi parte está lista", "Lista:", mias.filter(t => !t.listo_en), "secondary")
+    + botonesTienda(p, "preparando", "Deshacer mi parte", "Deshacer:", mias.filter(t => t.preparando_en || t.listo_en), "ghost", { deshacer: true, icono: "" });
+}
+
+function todoListo(p) {
+  return p.stand_id ? p.items.length > 0 && p.items.every(i => (i.listas || 0) >= i.cantidad) : p.tiendas.length > 0 && p.tiendas.every(t => t.listo_en);
+}
+
+// Un solo botón principal por pedido: "Me llegó el WhatsApp" mientras está por confirmar; en proceso, "Todo el pedido
+// está listo" y, cuando ya está listo, "Entregado y pagado"
 function accionesPedido(p) {
   const boton = (estado, clase, texto, icono = "") =>
     `<button type="button" class="btn ${clase} btn-sm" data-action="pedido-estado" data-id="${p.id}" data-estado="${estado}">${icono ? icon(icono) : ""}${texto}</button>`;
   const nota = `<button type="button" class="btn secondary btn-sm btn-icon" data-action="pedido-nota" data-id="${p.id}" aria-label="Agregar nota al pedido ${p.id}" title="Agregar nota">${icon("pencil")}</button>`;
+  const archivar = p.archivado_en
+    ? `<button type="button" class="btn secondary btn-sm" data-action="pedido-archivar" data-id="${p.id}" data-regresar="1">Regresar a mi lista</button>`
+    : p.puede_archivar ? `<button type="button" class="btn secondary btn-sm" data-action="pedido-archivar" data-id="${p.id}">Quitar de mi lista</button>` : "";
   const mias = p.tiendas.filter(t => t.mia);
   if (p.estado === "por_confirmar") {
     const faltan = mias.filter(t => !t.recibido_en);
-    return botonesTienda(p, "recibido", "Me llegó el WhatsApp", faltan.slice(0, 1), "") + botonesTienda(p, "recibido", "Me llegó el WhatsApp", faltan.slice(1), "secondary")
-      + (p.puede_cobrar ? `${p.stand_id ? boton("pagado", "secondary", "Marcar como pagado") : ""}${boton("cancelado", "danger", "Cancelar pedido")}${nota}` : "");
+    return botonesTienda(p, "recibido", "Me llegó el WhatsApp", "Llegó a", faltan.slice(0, 1), "") + botonesTienda(p, "recibido", "Me llegó el WhatsApp", "Llegó a", faltan.slice(1), "secondary")
+      + partesPaquete(p)
+      + (p.puede_cobrar ? `${p.stand_id ? boton("pagado", "secondary", "Entregado y pagado") : ""}${boton("cancelado", "danger", "Cancelar pedido")}${nota}` : "");
   }
-  const listas = p.estado === "en_proceso" && p.tiendas.length > 1 ? botonesTienda(p, "listo", "Mi parte está lista", mias.filter(t => !t.listo_en), "secondary") : "";
-  if (!p.puede_cobrar) return listas || `<span class="cell-sub">Lo cobra un dueño</span>`;
   if (p.estado === "en_proceso") {
-    return `${boton("pagado", "", "Marcar como pagado", "check")}${listas}
+    const listo = todoListo(p);
+    const todo = p.puede_avanzar && !listo
+      ? `<button type="button" class="btn btn-sm" data-action="pedido-avance" data-id="${p.id}" data-todo="listo">${icon("check")}Todo el pedido está listo</button>` : "";
+    const partes = partesPaquete(p);
+    if (!p.puede_cobrar) return todo + partes || `<span class="cell-sub">Lo cobra un dueño</span>`;
+    return `${todo}${partes}${boton("pagado", listo || !todo ? "" : "secondary", "Entregado y pagado", listo ? "check" : "")}
       <button type="button" class="btn secondary btn-sm" data-action="pedido-editar" data-id="${p.id}">${icon("clipboard-list")}Editar pedido</button>
       ${boton("cancelado", "danger", "Cancelar pedido")}${nota}`;
   }
-  if (p.estado === "pagado") return `${boton("en_proceso", "secondary", "Regresar a en proceso", "arrow-left")}${boton("cancelado", "danger", "Cancelar pedido")}${nota}`;
-  return `${boton("en_proceso", "secondary", "Reabrir pedido", "arrow-left")}${nota}`;
+  if (p.archivado_en) return `${archivar}${nota}`;
+  if (p.estado === "pagado") return `${p.puede_cobrar ? `${boton("en_proceso", "secondary", "Regresar a en proceso", "arrow-left")}${boton("cancelado", "danger", "Cancelar pedido")}` : ""}${archivar}${p.puede_cobrar ? nota : ""}`;
+  return `${p.puede_cobrar ? boton("en_proceso", "secondary", "Reabrir pedido", "arrow-left") : ""}${archivar}${p.puede_cobrar ? nota : ""}`;
 }
 
 async function pasoTienda(boton) {
   const { id, stand, paso } = boton.dataset;
+  const deshacer = boton.dataset.deshacer === "1";
   botonOcupado(boton);
   try {
-    const r = await api(`/admin/pedidos/${id}/${paso}`, { method: "POST", body: { stand_id: Number(stand) } });
+    const r = await api(`/admin/pedidos/${id}/${paso}`, { method: "POST", body: { stand_id: Number(stand), ...(deshacer ? { deshacer: true } : {}) } });
     await recargar("pedidos");
-    if (paso === "listo") showToast(r.faltan ? "Anotado. Faltan las otras tiendas." : "Listas todas las partes del paquete. Le avisamos al cliente.");
+    if (deshacer) showToast("Tu parte regresó a sin empezar.");
+    else if (paso === "preparando") showToast(`Pedido ${id}: anotado que empezaste tu parte.`);
+    else if (paso === "listo") showToast(r.faltan ? "Anotado. Faltan las otras tiendas." : "Listas todas las partes del paquete. Le avisamos al cliente.");
     else showToast(r.faltan ? "Anotado. Falta que confirmen las otras tiendas." : `Pedido ${id} en proceso. Le avisamos al cliente.`);
   } catch (error) {
     botonListo(boton);
     manejarError(error);
   }
+}
+
+// Avance por artículo: un botón ("Empecé", "Ya lo tengo", "Deshacer", "Todo el pedido está listo") o el selector "Tengo N"
+async function avanzarPedido(id, body, boton) {
+  const antes = st.pedidos.pedidos.find(p => p.id === id);
+  if (boton) botonOcupado(boton);
+  try {
+    const r = await api(`/admin/pedidos/${id}/avance`, { method: "PUT", body });
+    await recargar("pedidos");
+    if (st.conseguir) await cargarPorConseguir();
+    showToast(r.etapa === "listos" && antes && antes.etapa !== "listos" ? `Pedido ${id} listo para entregar. Le avisamos al cliente.`
+      : r.etapa === "preparacion" && antes && antes.etapa === "nuevos" ? `Pedido ${id} en preparación` : "Avance guardado");
+  } catch (error) {
+    if (boton) botonListo(boton);
+    manejarError(error);
+  }
+}
+
+async function archivarPedido(boton) {
+  const id = Number(boton.dataset.id);
+  const regresar = boton.dataset.regresar === "1";
+  botonOcupado(boton);
+  try {
+    await api(`/admin/pedidos/${id}/${regresar ? "desarchivar" : "archivar"}`, { method: "POST" });
+    await recargar("pedidos");
+    showToast(regresar ? `Pedido ${id} de regreso en tu lista` : `Pedido ${id} quitado de tu lista. El cliente lo sigue viendo en Mis pedidos.`);
+  } catch (error) {
+    botonListo(boton);
+    manejarError(error);
+  }
+}
+
+// ================= Por conseguir: lo que falta de los pedidos activos =================
+async function cargarPorConseguir() {
+  try {
+    const tienda = $("dash-tienda").value;
+    st.conseguir = await api(`/admin/pedidos/por-conseguir${tienda ? `?tienda=${encodeURIComponent(tienda)}` : ""}`);
+  } catch (error) {
+    return manejarError(error);
+  }
+  renderPorConseguir();
+}
+
+function renderPorConseguir() {
+  const caja = $("pedidos-conseguir");
+  caja.hidden = !st.conseguir;
+  if (!st.conseguir) return;
+  const filas = st.conseguir.productos;
+  const num = n => `<td class="cell-num">${n}</td>`;
+  $("conseguir-tbody").innerHTML = filas.length ? filas.map(f => `
+    <tr>
+      <td><div class="cell-title">${escapeHTML(f.nombre)}</div><div class="cell-sub">${escapeHTML(f.tienda || "")}${f.existe ? "" : " · Ya no existe"}</div></td>
+      ${num(f.pedidos)}${num(f.piezas)}${num(f.listas)}${num(f.en_preparacion)}
+      <td class="cell-num"><strong>${f.sin_empezar}</strong></td>
+      ${num(f.por_confirmar)}${num(f.stock === null ? "—" : f.stock)}
+    </tr>`).join("") : filaVacia(8, "No te falta nada por conseguir.");
 }
 
 async function guardarPedido(id, cambios, aviso) {
@@ -2344,11 +2481,11 @@ function renderBitacora() {
 
 async function cancelarPedidosViejos() {
   if (!(await confirmar({ tipo: "importante", titulo: "¿Cancelar los pedidos de más de 7 días?",
-    mensaje: "Se cancelan todos los pedidos por confirmar y en proceso de más de 7 días. Puedes reabrirlos uno por uno.", aceptar: "Cancelar pedidos viejos" }))) return;
+    mensaje: "Se cancelan los pedidos de más de 7 días que nadie ha empezado. Los que tienen algo en preparación o listo se quedan. Puedes reabrirlos uno por uno.", aceptar: "Cancelar pedidos viejos" }))) return;
   try {
     const { cancelados } = await api("/admin/pedidos/cancelar-viejos", { method: "POST" });
     await recargar("pedidos");
-    showToast(cancelados ? `Pedidos cancelados: ${cancelados}` : "No había pedidos pendientes de más de 7 días.");
+    showToast(cancelados ? `Pedidos cancelados: ${cancelados}` : "No había pedidos sin empezar de más de 7 días.");
   } catch (error) {
     manejarError(error);
   }
@@ -2443,11 +2580,29 @@ Object.assign(ACCIONES, {
   },
   "producto-guardar": (el, event) => guardarDesdeBarra(event),
   "producto-volver": () => cancelarProducto(),
-  "pedidos-estado": el => {
+  "pedidos-etapa": el => {
     quitarFolio();
-    st.pedidosEstado = el.dataset.estado;
+    st.pedidosEtapa = el.dataset.etapa;
+    st.pedidosEtapaElegida = true;
     st.pedidosPagina = 1;
     cargarPedidos();
+  },
+  "pedido-avance": el => {
+    const id = Number(el.dataset.id);
+    avanzarPedido(id, el.dataset.todo ? { todo: el.dataset.todo }
+      : { lineas: [{ linea: Number(el.dataset.linea), en_preparacion: Number(el.dataset.prep), listas: Number(el.dataset.listas) }] }, el);
+  },
+  "pedido-archivar": el => archivarPedido(el),
+  "pedidos-conseguir": async el => {
+    if (st.conseguir) {
+      st.conseguir = null;
+      renderPorConseguir();
+      el.setAttribute("aria-expanded", "false");
+      return;
+    }
+    el.setAttribute("aria-expanded", "true");
+    await cargarPorConseguir();
+    $("conseguir-title").focus();
   },
   "pedidos-sin-folio": () => {
     quitarFolio();
@@ -2466,15 +2621,15 @@ Object.assign(ACCIONES, {
     const pedido = st.pedidos.pedidos.find(p => p.id === id);
     const pagado = pedido && pedido.estado === "pagado";
     const preguntas = {
-      pagado: { tipo: "importante", titulo: `¿Marcar el pedido ${id} como pagado?`,
-        mensaje: "Sus piezas se descuentan del stock.", aceptar: "Marcar como pagado" },
+      pagado: { tipo: "importante", titulo: `¿El pedido ${id} ya se entregó y se pagó?`,
+        mensaje: "Sus piezas se descuentan del stock.", aceptar: "Entregado y pagado" },
       cancelado: { tipo: "peligro", titulo: `¿Cancelar el pedido ${id}?`,
         mensaje: `${pagado ? "Sus piezas regresan al stock. " : ""}Puedes reabrirlo después.`, aceptar: "Cancelar pedido" },
       en_proceso: pagado ? { tipo: "importante", titulo: `¿Regresar el pedido ${id} a en proceso?`,
         mensaje: "Sus piezas regresan al stock y podrás editarlo.", aceptar: "Regresar a en proceso" } : null
     };
     if (preguntas[estado] && !(await confirmar(preguntas[estado]))) return;
-    const avisos = { pagado: "Pedido marcado como pagado", cancelado: "Pedido cancelado", en_proceso: pagado ? "Pedido regresado a en proceso" : "Pedido reabierto" };
+    const avisos = { pagado: "Pedido entregado y pagado", cancelado: "Pedido cancelado", en_proceso: pagado ? "Pedido regresado a en proceso" : "Pedido reabierto" };
     guardarPedido(id, { estado }, `${avisos[estado]}: ${id}`);
   },
   "pedido-editar": el => abrirEditorPedido(Number(el.dataset.id)),
@@ -2550,6 +2705,14 @@ document.addEventListener("DOMContentLoaded", () => {
   $("prod-filtro").addEventListener("change", renderProductos);
   $("prod-stock-filtro").addEventListener("change", renderProductos);
   $("pedido-articulo").addEventListener("change", actualizarColorArticulo);
+  // "Tengo N de M" en un artículo: las piezas listas; las de preparación no pasan de lo que queda
+  $("pedidos-tbody").addEventListener("change", event => {
+    const sel = event.target.closest("[data-avance-select]");
+    if (!sel) return;
+    const listas = Number(sel.value);
+    const cant = sel.options.length - 1;
+    avanzarPedido(Number(sel.dataset.id), { lineas: [{ linea: Number(sel.dataset.linea), listas, en_preparacion: Math.min(Number(sel.dataset.prep), cant - listas) }] });
+  });
   $("oferta-filtro").addEventListener("change", renderOfertas);
   $("oferta-clase-filtro").addEventListener("change", renderOfertas);
   $("resena-filtro").addEventListener("change", renderResenas);

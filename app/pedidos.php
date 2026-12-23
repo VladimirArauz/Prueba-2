@@ -10,6 +10,27 @@
  */
 
 const ESTADOS_PEDIDO = ['por_confirmar', 'en_proceso', 'pagado', 'cancelado'];
+// Pestañas de Necutools (plan 2026-12-21). No se guardan: salen del estado y del avance de los artículos (o, en los
+// paquetes, del de cada tienda). Las activas van del más viejo al más nuevo, para que ninguno se quede atrás.
+const ETAPAS_PEDIDO = ['nuevos', 'preparacion', 'listos', 'entregados', 'cancelados', 'archivados'];
+const ETAPAS_ACTIVAS = ['nuevos', 'preparacion', 'listos'];
+const DIAS_ATRASO = 3; // un pedido activo con más días sin avanzar sale marcado
+// Un pedido es de paquete si sus artículos son paquetes: su avance va por tienda (pedido_tiendas)
+const ES_PAQUETE_SQL = "EXISTS (SELECT 1 FROM pedido_items xp WHERE xp.pedido_id = pe.id AND xp.tipo = 'paquete')";
+const ETAPA_SQL = "(CASE
+  WHEN pe.archivado_en IS NOT NULL THEN 'archivados'
+  WHEN pe.estado = 'pagado' THEN 'entregados'
+  WHEN pe.estado = 'cancelado' THEN 'cancelados'
+  WHEN pe.estado = 'por_confirmar' THEN 'nuevos'
+  WHEN " . ES_PAQUETE_SQL . " THEN (CASE
+    WHEN EXISTS (SELECT 1 FROM pedido_tiendas xt WHERE xt.pedido_id = pe.id)
+     AND NOT EXISTS (SELECT 1 FROM pedido_tiendas xt WHERE xt.pedido_id = pe.id AND xt.listo_en IS NULL) THEN 'listos'
+    WHEN EXISTS (SELECT 1 FROM pedido_tiendas xt WHERE xt.pedido_id = pe.id AND (xt.preparando_en IS NOT NULL OR xt.listo_en IS NOT NULL)) THEN 'preparacion'
+    ELSE 'nuevos' END)
+  WHEN EXISTS (SELECT 1 FROM pedido_items xi WHERE xi.pedido_id = pe.id)
+   AND NOT EXISTS (SELECT 1 FROM pedido_items xi WHERE xi.pedido_id = pe.id AND xi.listas < xi.cantidad) THEN 'listos'
+  WHEN EXISTS (SELECT 1 FROM pedido_items xi WHERE xi.pedido_id = pe.id AND xi.en_preparacion + xi.listas > 0) THEN 'preparacion'
+  ELSE 'nuevos' END)";
 // De qué estado a cuál se puede pasar. Al entrar a "pagado" se descuenta el stock; al salir, regresa.
 const TRANSICIONES_PEDIDO = [
     'por_confirmar' => ['en_proceso', 'pagado', 'cancelado'],
@@ -79,7 +100,7 @@ function tiendas_de_pedidos(array $ids): array
 {
     if (!$ids) return [];
     $salida = [];
-    foreach (filas('SELECT t.pedido_id, t.stand_id, s.nombre, s.slug, s.whatsapp, t.cliente_envio_en, t.recibido_en, t.listo_en
+    foreach (filas('SELECT t.pedido_id, t.stand_id, s.nombre, s.slug, s.whatsapp, t.cliente_envio_en, t.recibido_en, t.preparando_en, t.listo_en
                     FROM pedido_tiendas t JOIN stands s ON s.id = t.stand_id
                     WHERE t.pedido_id IN (' . marcas($ids) . ') ORDER BY s.orden, s.nombre', $ids) as $t) $salida[$t['pedido_id']][] = $t;
     return $salida;
@@ -94,7 +115,7 @@ function folio_nuevo(): string
 
 const COLUMNAS_PEDIDO = '
   pe.id, pe.folio, pe.codigo, pe.descuento, pe.stand_id, s.nombre AS tienda, pe.promocion_id, pr.titulo AS paquete, cl.nombre AS cliente, pe.items, pe.total,
-  pe.piezas, pe.estado, pe.nota, pe.creado_en';
+  pe.piezas, pe.estado, pe.nota, pe.creado_en, pe.avance_en, pe.archivado_en, ' . ETAPA_SQL . ' AS etapa';
 const UNIR_PEDIDO = '
   FROM pedidos pe
   LEFT JOIN stands s ON s.id = pe.stand_id
@@ -108,11 +129,31 @@ function pedido_admin(array $f, ?array $lineas = null, array $tiendas = []): arr
         // Cobrar, editar, cancelar y la nota de un paquete son de los dueños: el dinero es de varias tiendas
         'puede_cobrar' => $f['stand_id'] !== null || Actual::$admin['rol'] === 'dueno',
         'tiendas' => array_map(fn($t) => ['stand_id' => $t['stand_id'], 'nombre' => $t['nombre'], 'enviado_en' => fecha_iso($t['cliente_envio_en']),
-            'recibido_en' => fecha_iso($t['recibido_en']), 'listo_en' => fecha_iso($t['listo_en']), 'mia' => puede_editar_stand($t['stand_id'])], $tiendas),
+            'recibido_en' => fecha_iso($t['recibido_en']), 'preparando_en' => fecha_iso($t['preparando_en'] ?? null), 'listo_en' => fecha_iso($t['listo_en']),
+            'mia' => puede_editar_stand($t['stand_id'])], $tiendas),
         'id' => $f['id'], 'stand_id' => $f['stand_id'], 'tienda' => $f['tienda'], 'promocion_id' => $f['promocion_id'], 'paquete' => $f['paquete'], 'cliente' => $f['cliente'],
         'items' => $lineas ?? a_lista($f['items']), 'total' => (float) $f['total'], 'piezas' => $f['piezas'], 'estado' => $f['estado'], 'nota' => $f['nota'],
         'creado_en' => fecha_iso($f['creado_en']),
+        // Pestaña, días sin avanzar (solo si pasa de DIAS_ATRASO) y si se puede quitar de la lista
+        'etapa' => $f['etapa'] ?? null, 'archivado_en' => fecha_iso($f['archivado_en'] ?? null),
+        'atrasado_dias' => in_array($f['etapa'] ?? null, ETAPAS_ACTIVAS, true) ? dias_sin_avanzar($f['avance_en'] ?? null, $f['creado_en']) : null,
+        'puede_archivar' => in_array($f['estado'], ['pagado', 'cancelado'], true) && puede_mover_pedido($f['stand_id']),
+        // El avance por artículo lo marca quien maneja la tienda del pedido (en los paquetes va por tienda)
+        'puede_avanzar' => $f['estado'] === 'en_proceso' && $f['stand_id'] !== null && puede_editar_stand($f['stand_id']),
     ];
+}
+
+// Pedidos de una tienda: quien la maneja. Paquetes (y pedidos de tiendas borradas): solo un dueño.
+function puede_mover_pedido(?int $standId): bool
+{
+    return $standId === null ? Actual::$admin['rol'] === 'dueno' : puede_editar_stand($standId);
+}
+
+function dias_sin_avanzar(?string $avanceEn, string $creadoEn): ?int
+{
+    $desde = strtotime(($avanceEn ?? $creadoEn) . ' UTC');
+    $dias = $desde ? intdiv(time() - $desde, 86400) : 0;
+    return $dias > DIAS_ATRASO ? $dias : null;
 }
 
 // ================= Artículos de los pedidos (pedido_items) =================
@@ -121,7 +162,7 @@ function pedido_admin(array $f, ?array $lineas = null, array $tiendas = []): arr
 function lineas_de_pedidos(array $ids): array
 {
     if (!$ids) return [];
-    $filas = filas('SELECT pi.id, pi.pedido_id, pi.tipo, pi.producto_id, pi.color_id, pi.promocion_id, pi.nombre, pi.cantidad, pi.precio, pi.subtotal,
+    $filas = filas('SELECT pi.id, pi.pedido_id, pi.tipo, pi.producto_id, pi.color_id, pi.promocion_id, pi.nombre, pi.cantidad, pi.precio, pi.subtotal, pi.en_preparacion, pi.listas,
                            p.stock AS stock_producto, c.nombre AS color, c.stock AS stock_color,
                            EXISTS (SELECT 1 FROM producto_colores x WHERE x.producto_id = pi.producto_id) AS con_colores
                     FROM pedido_items pi
@@ -146,6 +187,8 @@ function lineas_de_pedidos(array $ids): array
             // Piezas que hay hoy (null: sin capturar o el producto ya no existe)
             'stock' => $f['tipo'] === 'producto' ? ($f['color_id'] ? $f['stock_color'] : (a_bool($f['con_colores']) ? null : $f['stock_producto'])) : null,
             'falta_color' => $f['tipo'] === 'producto' && $f['producto_id'] && !$f['color_id'] && a_bool($f['con_colores']),
+            // Avance en piezas: las que faltan (cantidad − las dos) están sin empezar
+            'en_preparacion' => (int) $f['en_preparacion'], 'listas' => (int) $f['listas'],
         ];
         if ($f['tipo'] === 'paquete') {
             $linea['contenido'] = array_values(array_map(function ($i) use ($colores, $elegidos, $f) {
@@ -163,14 +206,24 @@ function lineas_de_pedidos(array $ids): array
 }
 
 // Guarda las líneas de un pedido (las anteriores se borran) y actualiza total, piezas y el JSON de respaldo
-function guardar_lineas(int $pedidoId, array $lineas): void
+function guardar_lineas(int $pedidoId, array $lineas): array
 {
+    // El avance (piezas en preparación y listas) se conserva en los artículos que siguen, con tope en la cantidad nueva
+    $avance = [];
+    foreach (filas('SELECT tipo, producto_id, color_id, promocion_id, en_preparacion, listas FROM pedido_items WHERE pedido_id = ?', [$pedidoId]) as $v) {
+        $k = $v['tipo'] . '-' . ($v['producto_id'] ?? $v['promocion_id']) . '-' . ($v['color_id'] ?? 0);
+        $avance[$k] = ['en_preparacion' => ($avance[$k]['en_preparacion'] ?? 0) + (int) $v['en_preparacion'], 'listas' => ($avance[$k]['listas'] ?? 0) + (int) $v['listas']];
+    }
     q('DELETE FROM pedido_items WHERE pedido_id = ?', [$pedidoId]);
     foreach ($lineas as $orden => $l) {
-        q('INSERT INTO pedido_items (pedido_id, tipo, producto_id, color_id, promocion_id, nombre, cantidad, precio, subtotal, orden)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        $k = $l['tipo'] . '-' . $l['id'] . '-' . ($l['tipo'] === 'producto' ? ($l['color'] ?? 0) : 0);
+        $listas = min($avance[$k]['listas'] ?? 0, $l['cantidad']);
+        $prep = min($avance[$k]['en_preparacion'] ?? 0, $l['cantidad'] - $listas);
+        if (isset($avance[$k])) $avance[$k] = ['listas' => $avance[$k]['listas'] - $listas, 'en_preparacion' => $avance[$k]['en_preparacion'] - $prep];
+        q('INSERT INTO pedido_items (pedido_id, tipo, producto_id, color_id, promocion_id, nombre, cantidad, precio, subtotal, orden, en_preparacion, listas)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [$pedidoId, $l['tipo'], $l['tipo'] === 'producto' ? $l['id'] : null, $l['color'] ?? null, $l['tipo'] === 'paquete' ? $l['id'] : null,
-           mb_substr($l['nombre'], 0, 160), $l['cantidad'], $l['precio'], $l['subtotal'], $orden]);
+           mb_substr($l['nombre'], 0, 160), $l['cantidad'], $l['precio'], $l['subtotal'], $orden, $prep, $listas]);
         $lineaId = ultimo_id();
         foreach ($l['colores_paquete'] ?? [] as $productoId => $colorId) {
             q('INSERT INTO pedido_paquete_colores (pedido_item_id, producto_id, color_id) VALUES (?, ?, ?)', [$lineaId, $productoId, $colorId]);
@@ -187,6 +240,23 @@ function guardar_lineas(int $pedidoId, array $lineas): void
     q('UPDATE pedidos SET items = ?, descuento = ?, total = ?, piezas = ?, actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?',
       [json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $descuento, redondear(array_sum(array_column($lineas, 'subtotal')) - $descuento),
        array_sum(array_column($lineas, 'cantidad')), $pedidoId]);
+    return sincronizar_avance($pedidoId);
+}
+
+// ================= Avance de un pedido (plan 2026-12-21) =================
+// En un pedido de una tienda, el avance va por artículo; pedido_tiendas lo resume (preparando_en: algo empezado,
+// listo_en: todo listo) para Mis pedidos y los avisos. Devuelve si quedó todo listo y si antes no lo estaba.
+function sincronizar_avance(int $pedidoId): array
+{
+    $t = fila('SELECT pe.stand_id, pt.preparando_en, pt.listo_en, ' . ES_PAQUETE_SQL . ' AS paquete
+               FROM pedidos pe LEFT JOIN pedido_tiendas pt ON pt.pedido_id = pe.id AND pt.stand_id = pe.stand_id WHERE pe.id = ?', [$pedidoId]);
+    if (!$t || $t['stand_id'] === null || a_bool($t['paquete'])) return ['listo' => false, 'nuevo' => false];
+    $s = fila('SELECT SUM(cantidad) AS piezas, SUM(listas) AS listas, SUM(en_preparacion + listas) AS empezadas FROM pedido_items WHERE pedido_id = ?', [$pedidoId]);
+    $listo = (int) $s['piezas'] > 0 && (int) $s['listas'] === (int) $s['piezas'];
+    $empezado = (int) $s['empezadas'] > 0;
+    q('UPDATE pedido_tiendas SET preparando_en = IF(?, COALESCE(preparando_en, UTC_TIMESTAMP(6)), NULL), listo_en = IF(?, COALESCE(listo_en, UTC_TIMESTAMP(6)), NULL)
+       WHERE pedido_id = ? AND stand_id = ?', [(int) $empezado, (int) $listo, $pedidoId, $t['stand_id']]);
+    return ['listo' => $listo, 'nuevo' => $listo && $t['listo_en'] === null];
 }
 
 // ================= Stock al pagar y al regresar un pedido =================
@@ -281,6 +351,19 @@ function exigir_tienda_pedido($idRuta): array
     if (!$t) throw new ErrorHttp(404, 'Ese pedido no existe o no es de esa tienda.');
     if (!puede_editar_stand($tienda)) throw new ErrorHttp(403, 'No tienes permiso para cambiar este pedido.');
     if ($pedido['estado'] === 'cancelado') throw new ErrorHttp(409, 'Este pedido está cancelado. Reábrelo primero.');
+    return [$pedido, $t];
+}
+
+// La parte de una tienda en un pedido de paquete ("Empecé mi parte", "Mi parte está lista"). En los pedidos de una
+// sola tienda el avance va por artículo (PUT /avance).
+function exigir_parte_paquete($idRuta): array
+{
+    [$pedido, $t] = exigir_tienda_pedido($idRuta);
+    if (!a_bool(valor("SELECT EXISTS (SELECT 1 FROM pedido_items WHERE pedido_id = ? AND tipo = 'paquete')", [$pedido['id']]))) {
+        throw new ErrorHttp(409, 'En un pedido de una tienda, el avance se marca en cada artículo.');
+    }
+    if ($t['recibido_en'] === null) throw new ErrorHttp(409, 'Primero confirma que te llegó el WhatsApp.');
+    if ($pedido['estado'] === 'pagado') throw new ErrorHttp(409, 'Este pedido ya está entregado y pagado.');
     return [$pedido, $t];
 }
 
@@ -496,6 +579,8 @@ function rutas_pedidos(): void
         requiere_admin();
         $tienda = tienda_filtro(consulta('tienda'));
         $estado = consulta('estado') !== null && consulta('estado') !== '' ? v_opcion(consulta('estado'), ESTADOS_PEDIDO, 'un estado') : null;
+        // etapa: las pestañas de Necutools. estado: el filtro de las apps 3.2.0 o anteriores (sigue igual)
+        $etapa = consulta('etapa') !== null && consulta('etapa') !== '' ? v_opcion(consulta('etapa'), ETAPAS_PEDIDO, 'una pestaña') : null;
         $pagina = v_entero(consulta('pagina'), 'La página', 1, 9999, 1);
         [$alcance, $params] = alcance_pedidos($tienda, tiendas_de_admin());
         $filtro = "WHERE $alcance";
@@ -510,16 +595,25 @@ function rutas_pedidos(): void
             $filtro .= ' AND pe.estado = ?';
             $paramsFiltro[] = $estado;
         }
-        $lista = filas('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . " $filtro ORDER BY pe.creado_en DESC, pe.id DESC LIMIT " . PEDIDOS_POR_PAGINA . ' OFFSET ?',
+        if ($etapa !== null) {
+            $filtro .= ' AND ' . ETAPA_SQL . ' = ?';
+            $paramsFiltro[] = $etapa;
+        }
+        // Las pestañas activas, del más viejo al más nuevo; lo terminado, del más nuevo al más viejo
+        $orden = in_array($etapa, ETAPAS_ACTIVAS, true) ? 'pe.creado_en ASC, pe.id ASC' : 'pe.creado_en DESC, pe.id DESC';
+        $lista = filas('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . " $filtro ORDER BY $orden LIMIT " . PEDIDOS_POR_PAGINA . ' OFFSET ?',
             [...$paramsFiltro, ($pagina - 1) * PEDIDOS_POR_PAGINA]);
-        // "pendientes" = por confirmar y en proceso (el contador del menú de Necutools)
-        $pendientes = (int) valor("SELECT COUNT(*) FROM pedidos pe WHERE $alcance AND pe.estado IN ('por_confirmar', 'en_proceso')", $params);
+        // Contador de cada pestaña (sin el folio ni la pestaña elegida)
+        $etapas = array_fill_keys(ETAPAS_PEDIDO, 0);
+        foreach (filas('SELECT ' . ETAPA_SQL . " AS etapa, COUNT(*) AS n FROM pedidos pe WHERE $alcance GROUP BY etapa", $params) as $e) $etapas[$e['etapa']] = (int) $e['n'];
+        // "pendientes" = nuevos y en preparación (el contador del menú de Necutools)
+        $pendientes = $etapas['nuevos'] + $etapas['preparacion'];
         $total = (int) valor("SELECT COUNT(*) FROM pedidos pe $filtro", $paramsFiltro);
         $lineas = lineas_de_pedidos(array_column($lista, 'id'));
         $tiendasPedido = tiendas_de_pedidos(array_column($lista, 'id'));
         return [
             'pedidos' => array_map(fn($f) => pedido_admin($f, $lineas[$f['id']] ?? [], $tiendasPedido[$f['id']] ?? []), $lista), 'pagina' => $pagina,
-            'paginas' => max(1, (int) ceil($total / PEDIDOS_POR_PAGINA)), 'total' => $total, 'pendientes' => $pendientes,
+            'paginas' => max(1, (int) ceil($total / PEDIDOS_POR_PAGINA)), 'total' => $total, 'pendientes' => $pendientes, 'etapas' => $etapas,
         ];
     });
 
@@ -545,7 +639,10 @@ function rutas_pedidos(): void
                     q('UPDATE pedido_tiendas SET recibido_en = UTC_TIMESTAMP(6), recibido_por = ? WHERE pedido_id = ? AND recibido_en IS NULL', [$admin['id'], $id]);
                 }
             }
-            q('UPDATE pedidos SET estado = ?, nota = ?, actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?', [$estado, $nota, $id]);
+            // Cambiar de estado cuenta como avance; si vuelve a estar activo, regresa a la lista (sale de Archivados)
+            q('UPDATE pedidos SET estado = ?, nota = ?, actualizado_en = UTC_TIMESTAMP(6), avance_en = IF(? , UTC_TIMESTAMP(6), avance_en),
+                 archivado_en = IF(? , NULL, archivado_en), archivado_por = IF(?, NULL, archivado_por) WHERE id = ?',
+              [$estado, $nota, (int) ($estado !== $antes), (int) ($estado === 'en_proceso'), (int) ($estado === 'en_proceso'), $id]);
             anotar($admin, 'editar', 'pedidos', $id, ($estado !== $antes ? "$antes → $estado" : $estado) . ($nota ? ", nota: $nota" : ''));
             return ['id' => $id, 'estado' => $estado, 'nota' => $nota, 'cambio_estado' => $estado !== $antes, 'confirmado' => $antes === 'por_confirmar' && $estado === 'en_proceso',
                     'nota_nueva' => $nota !== null && $nota !== $pedido['nota']];
@@ -568,7 +665,7 @@ function rutas_pedidos(): void
             }
             $faltan = (int) valor('SELECT COUNT(*) FROM pedido_tiendas WHERE pedido_id = ? AND recibido_en IS NULL', [$pedido['id']]);
             $confirmado = $pedido['estado'] === 'por_confirmar' && !$faltan;
-            if ($confirmado) q("UPDATE pedidos SET estado = 'en_proceso', actualizado_en = UTC_TIMESTAMP(6) WHERE id = ?", [$pedido['id']]);
+            if ($confirmado) q("UPDATE pedidos SET estado = 'en_proceso', actualizado_en = UTC_TIMESTAMP(6), avance_en = UTC_TIMESTAMP(6) WHERE id = ?", [$pedido['id']]);
             return ['id' => $pedido['id'], 'estado' => $confirmado ? 'en_proceso' : $pedido['estado'], 'faltan' => $faltan, 'confirmado' => $confirmado];
         });
         if ($r['confirmado']) avisar_cliente($r['id'], 'confirmado');
@@ -579,11 +676,12 @@ function rutas_pedidos(): void
     post('/api/admin/pedidos/:id/listo', function ($idRuta) {
         $admin = requiere_admin();
         $r = en_transaccion(function () use ($admin, $idRuta) {
-            [$pedido, $t] = exigir_tienda_pedido($idRuta);
-            if ($t['recibido_en'] === null) throw new ErrorHttp(409, 'Primero confirma que te llegó el WhatsApp.');
+            [$pedido, $t] = exigir_parte_paquete($idRuta);
             $nueva = $t['listo_en'] === null;
             if ($nueva) {
-                q('UPDATE pedido_tiendas SET listo_en = UTC_TIMESTAMP(6), listo_por = ? WHERE pedido_id = ? AND stand_id = ?', [$admin['id'], $pedido['id'], $t['stand_id']]);
+                q('UPDATE pedido_tiendas SET listo_en = UTC_TIMESTAMP(6), listo_por = ?, preparando_en = COALESCE(preparando_en, UTC_TIMESTAMP(6)) WHERE pedido_id = ? AND stand_id = ?',
+                  [$admin['id'], $pedido['id'], $t['stand_id']]);
+                q('UPDATE pedidos SET avance_en = UTC_TIMESTAMP(6) WHERE id = ?', [$pedido['id']]);
                 anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Su parte está lista');
             }
             $faltan = (int) valor('SELECT COUNT(*) FROM pedido_tiendas WHERE pedido_id = ? AND listo_en IS NULL', [$pedido['id']]);
@@ -592,6 +690,160 @@ function rutas_pedidos(): void
         if ($r['avisar']) avisar_cliente($r['id'], 'listo');
         unset($r['avisar']);
         return $r;
+    });
+
+    post('/api/admin/pedidos/:id/preparando', function ($idRuta) {
+        $admin = requiere_admin();
+        $deshacer = v_booleano(campo('deshacer'), false);
+        return en_transaccion(function () use ($admin, $idRuta, $deshacer) {
+            [$pedido, $t] = exigir_parte_paquete($idRuta);
+            if ($deshacer) {
+                // Regresa la parte a "sin empezar" (también si ya estaba lista)
+                if ($t['preparando_en'] !== null || $t['listo_en'] !== null) {
+                    q('UPDATE pedido_tiendas SET preparando_en = NULL, preparando_por = NULL, listo_en = NULL, listo_por = NULL WHERE pedido_id = ? AND stand_id = ?', [$pedido['id'], $t['stand_id']]);
+                    q('UPDATE pedidos SET avance_en = UTC_TIMESTAMP(6) WHERE id = ?', [$pedido['id']]);
+                    anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Su parte regresó a sin empezar');
+                }
+            } elseif ($t['preparando_en'] === null) {
+                q('UPDATE pedido_tiendas SET preparando_en = UTC_TIMESTAMP(6), preparando_por = ? WHERE pedido_id = ? AND stand_id = ?', [$admin['id'], $pedido['id'], $t['stand_id']]);
+                q('UPDATE pedidos SET avance_en = UTC_TIMESTAMP(6) WHERE id = ?', [$pedido['id']]);
+                anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Empezó su parte');
+            }
+            return ['id' => $pedido['id'], 'estado' => $pedido['estado']];
+        });
+    });
+
+    // ================= Necutools: avance por artículo (piezas en preparación y listas) =================
+    // {lineas: [{linea, en_preparacion, listas}]} o {todo: "listo" | "sin_empezar"}. Solo en proceso y en pedidos de una
+    // tienda (los paquetes van por tienda). Si todo queda listo, al cliente le llega el aviso.
+    put('/api/admin/pedidos/:id/avance', function ($idRuta) {
+        $admin = requiere_admin();
+        $todo = existe('todo') ? v_opcion(campo('todo'), ['listo', 'sin_empezar'], 'el avance') : null;
+        $lista = campo('lineas');
+        if ($todo === null && (!js_lista($lista) || !$lista || count($lista) > MAX_PRODUCTOS)) throw dato_invalido('La lista de artículos no es válida.');
+        $r = en_transaccion(function () use ($admin, $idRuta, $todo, $lista) {
+            $pedido = exigir_pedido_admin($admin, $idRuta, true);
+            if ($pedido['stand_id'] === null) {
+                $paquete = a_bool(fila('SELECT ' . ES_PAQUETE_SQL . ' AS paquete FROM pedidos pe WHERE pe.id = ?', [$pedido['id']])['paquete']);
+                throw new ErrorHttp(409, $paquete ? 'En los paquetes, cada tienda marca su parte.'
+                    : 'La tienda de este pedido ya no existe. Márcalo como entregado y pagado, o cancélalo.');
+            }
+            if ($pedido['estado'] === 'por_confirmar') throw new ErrorHttp(409, 'Primero confirma que te llegó el WhatsApp.');
+            if ($pedido['estado'] !== 'en_proceso') {
+                throw new ErrorHttp(409, $pedido['estado'] === 'pagado' ? 'Este pedido ya está entregado y pagado. Si falta algo, regrésalo a en proceso.' : 'Este pedido está cancelado. Reábrelo primero.');
+            }
+            $actuales = [];
+            foreach (filas('SELECT id, nombre, cantidad, en_preparacion, listas FROM pedido_items WHERE pedido_id = ? FOR UPDATE', [$pedido['id']]) as $l) $actuales[$l['id']] = $l;
+            $nuevos = [];
+            if ($todo !== null) {
+                foreach ($actuales as $id => $l) $nuevos[$id] = $todo === 'listo' ? [0, (int) $l['cantidad']] : [0, 0];
+            } else {
+                foreach ($lista as $item) {
+                    $objeto = is_array($item) && !array_is_list($item);
+                    $id = $objeto ? id_valido($item['linea'] ?? null) : null;
+                    if (!$id || !isset($actuales[$id]) || isset($nuevos[$id])) throw dato_invalido('Uno de los artículos no es de este pedido.');
+                    $prep = js_numero($item['en_preparacion'] ?? NAN);
+                    $listas = js_numero($item['listas'] ?? NAN);
+                    $cantidad = (int) $actuales[$id]['cantidad'];
+                    if (!js_entero($prep) || !js_entero($listas) || $prep < 0 || $listas < 0 || $prep + $listas > $cantidad) {
+                        throw dato_invalido("Revisa {$actuales[$id]['nombre']}: las piezas en preparación y listas no pueden pasar de $cantidad.");
+                    }
+                    $nuevos[$id] = [(int) $prep, (int) $listas];
+                }
+            }
+            $cambios = [];
+            foreach ($nuevos as $id => [$prep, $listas]) {
+                $l = $actuales[$id];
+                if ((int) $l['en_preparacion'] === $prep && (int) $l['listas'] === $listas) continue;
+                q('UPDATE pedido_items SET en_preparacion = ?, listas = ? WHERE id = ?', [$prep, $listas, $id]);
+                $cambios[] = "{$l['nombre']}: $listas de {$l['cantidad']} listas, $prep en preparación";
+            }
+            $listo = ['listo' => false, 'nuevo' => false];
+            if ($cambios) {
+                q('UPDATE pedidos SET avance_en = UTC_TIMESTAMP(6) WHERE id = ?', [$pedido['id']]);
+                $listo = sincronizar_avance($pedido['id']);
+                anotar($admin, 'editar', 'pedido_items', $pedido['id'], 'Avance: ' . implode('; ', $cambios));
+            }
+            $f = fila('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . ' WHERE pe.id = ?', [$pedido['id']]);
+            return ['pedido' => pedido_admin($f, lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? [], tiendas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []),
+                    'avisar' => $listo['nuevo']];
+        });
+        if ($r['avisar']) avisar_cliente($r['pedido']['id'], 'listo');
+        return $r['pedido'];
+    });
+
+    // ================= Necutools: "Quitar de mi lista" (archivar) =================
+    // Solo entregados o cancelados. El cliente lo sigue viendo en Mis pedidos y las ventas lo siguen contando.
+    post('/api/admin/pedidos/:id/archivar', function ($idRuta) {
+        $admin = requiere_admin();
+        return en_transaccion(function () use ($admin, $idRuta) {
+            $pedido = exigir_pedido_admin($admin, $idRuta, true);
+            if (!in_array($pedido['estado'], ['pagado', 'cancelado'], true)) {
+                throw new ErrorHttp(409, 'Solo se quitan de la lista los pedidos entregados o cancelados.');
+            }
+            if (ejecutar('UPDATE pedidos SET archivado_en = UTC_TIMESTAMP(6), archivado_por = ? WHERE id = ? AND archivado_en IS NULL', [$admin['id'], $pedido['id']])) {
+                anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Lo quitó de la lista (archivado)');
+            }
+            return ['id' => $pedido['id'], 'archivado' => true];
+        });
+    });
+
+    post('/api/admin/pedidos/:id/desarchivar', function ($idRuta) {
+        $admin = requiere_admin();
+        return en_transaccion(function () use ($admin, $idRuta) {
+            $pedido = exigir_pedido_admin($admin, $idRuta, true);
+            if (ejecutar('UPDATE pedidos SET archivado_en = NULL, archivado_por = NULL WHERE id = ? AND archivado_en IS NOT NULL', [$pedido['id']])) {
+                anotar($admin, 'editar', 'pedidos', $pedido['id'], 'Lo regresó a la lista');
+            }
+            return ['id' => $pedido['id'], 'archivado' => false];
+        });
+    });
+
+    // ================= Necutools: lo que falta conseguir de los pedidos activos =================
+    // Por producto y color: piezas pedidas, las que ya tiene, en preparación y sin empezar, más el stock de hoy. Los
+    // pedidos por confirmar se cuentan aparte (podrían no llegar). Los paquetes suman lo de las tiendas que no terminan.
+    get('/api/admin/pedidos/por-conseguir', function () {
+        requiere_admin();
+        $tienda = tienda_filtro(consulta('tienda'));
+        [$alcance, $params] = en_alcance('pe', $tienda, tiendas_de_admin());
+        $deTienda = filas("SELECT pe.id AS pedido, pe.estado, pe.stand_id, s.nombre AS tienda, pi.producto_id, pi.color_id, pi.nombre,
+                                  pi.cantidad, pi.en_preparacion, pi.listas, p.id AS existe, p.nombre AS producto, c.nombre AS color,
+                                  COALESCE(c.stock, IF(EXISTS (SELECT 1 FROM producto_colores x WHERE x.producto_id = p.id), NULL, p.stock)) AS stock
+                           FROM pedido_items pi JOIN pedidos pe ON pe.id = pi.pedido_id JOIN stands s ON s.id = pe.stand_id
+                           LEFT JOIN productos p ON p.id = pi.producto_id LEFT JOIN producto_colores c ON c.id = pi.color_id
+                           WHERE pi.tipo = 'producto' AND pe.estado IN ('por_confirmar', 'en_proceso') AND pe.archivado_en IS NULL AND $alcance", $params);
+        [$alcanceP, $paramsP] = en_alcance('p', $tienda, tiendas_de_admin());
+        $dePaquete = filas("SELECT pe.id AS pedido, pe.estado, p.stand_id, s.nombre AS tienda, p.id AS producto_id, pc.color_id, p.nombre,
+                                   i.cantidad * pi.cantidad AS cantidad, IF(pt.preparando_en IS NULL, 0, i.cantidad * pi.cantidad) AS en_preparacion, 0 AS listas,
+                                   p.id AS existe, p.nombre AS producto, c.nombre AS color,
+                                   COALESCE(c.stock, IF(EXISTS (SELECT 1 FROM producto_colores x WHERE x.producto_id = p.id), NULL, p.stock)) AS stock
+                            FROM pedido_items pi JOIN pedidos pe ON pe.id = pi.pedido_id
+                            JOIN promocion_items i ON i.promocion_id = pi.promocion_id JOIN productos p ON p.id = i.producto_id JOIN stands s ON s.id = p.stand_id
+                            JOIN pedido_tiendas pt ON pt.pedido_id = pe.id AND pt.stand_id = p.stand_id AND pt.listo_en IS NULL
+                            LEFT JOIN pedido_paquete_colores pc ON pc.pedido_item_id = pi.id AND pc.producto_id = p.id
+                            LEFT JOIN producto_colores c ON c.id = pc.color_id
+                            WHERE pi.tipo = 'paquete' AND pe.estado IN ('por_confirmar', 'en_proceso') AND pe.archivado_en IS NULL AND $alcanceP", $paramsP);
+        $filas = [];
+        foreach ([...$deTienda, ...$dePaquete] as $f) {
+            $k = ($f['producto_id'] ?? 'x' . $f['nombre']) . '-' . ($f['color_id'] ?? 0);
+            $nombre = $f['existe'] ? ($f['color'] ? "{$f['producto']} ({$f['color']})" : $f['producto']) : $f['nombre'];
+            $filas[$k] ??= ['producto_id' => $f['existe'] ? $f['producto_id'] : null, 'color_id' => $f['color_id'], 'nombre' => $nombre,
+                'tienda' => $f['tienda'], 'existe' => (bool) $f['existe'], 'stock' => $f['stock'] === null ? null : (int) $f['stock'],
+                'pedidos' => [], 'piezas' => 0, 'listas' => 0, 'en_preparacion' => 0, 'sin_empezar' => 0, 'por_confirmar' => 0];
+            $cantidad = (int) $f['cantidad'];
+            if ($f['estado'] === 'por_confirmar') {
+                $filas[$k]['por_confirmar'] += $cantidad;
+                continue;
+            }
+            $filas[$k]['pedidos'][$f['pedido']] = true;
+            $filas[$k]['piezas'] += $cantidad;
+            $filas[$k]['listas'] += (int) $f['listas'];
+            $filas[$k]['en_preparacion'] += (int) $f['en_preparacion'];
+            $filas[$k]['sin_empezar'] += $cantidad - (int) $f['listas'] - (int) $f['en_preparacion'];
+        }
+        $filas = array_values(array_map(fn($f) => [...$f, 'pedidos' => count($f['pedidos'])], $filas));
+        usort($filas, fn($a, $b) => ($b['sin_empezar'] <=> $a['sin_empezar']) ?: ($b['en_preparacion'] <=> $a['en_preparacion']) ?: comparar_texto($a['nombre'], $b['nombre']));
+        return ['productos' => $filas];
     });
 
     // ================= Necutools: cambiar los artículos de un pedido en proceso =================
@@ -603,14 +855,18 @@ function rutas_pedidos(): void
             if ($pedido['estado'] !== 'en_proceso') throw new ErrorHttp(409, $pedido['estado'] === 'por_confirmar' ? 'Primero confirma que te llegó el WhatsApp.' : 'Solo se puede editar un pedido en proceso. Si está pagado, regrésalo a en proceso.');
             $lineas = leer_lineas_nuevas($pedido, $lista);
             $antes = array_map(fn($l) => "{$l['cantidad']} × {$l['nombre']}", lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []);
-            guardar_lineas($pedido['id'], $lineas);
+            $listo = guardar_lineas($pedido['id'], $lineas);
             $despues = array_map(fn($l) => "{$l['cantidad']} × {$l['nombre']}", $lineas);
             anotar($admin, 'editar', 'pedido_items', $pedido['id'], 'Antes: ' . implode(', ', $antes) . '. Ahora: ' . implode(', ', $despues));
             $f = fila('SELECT ' . COLUMNAS_PEDIDO . ' ' . UNIR_PEDIDO . ' WHERE pe.id = ?', [$pedido['id']]);
-            return pedido_admin($f, lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? [], tiendas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []);
+            return ['pedido' => pedido_admin($f, lineas_de_pedidos([$pedido['id']])[$pedido['id']] ?? [], tiendas_de_pedidos([$pedido['id']])[$pedido['id']] ?? []),
+                    'avisar' => $listo['nuevo']];
         });
-        if ($r['id'] ?? null) avisar_cliente((int) $r['id'], 'articulos');
-        return $r;
+        $id = (int) $r['pedido']['id'];
+        avisar_cliente($id, 'articulos');
+        // Al quitar lo que faltaba, el pedido puede quedar listo: ese aviso también le llega al cliente
+        if ($r['avisar']) avisar_cliente($id, 'listo');
+        return $r['pedido'];
     });
 
     // ================= Necutools: artículos que se pueden agregar a un pedido de una tienda =================
@@ -637,8 +893,10 @@ function rutas_pedidos(): void
         requiere_dueno();
         $cancelados = ejecutar("UPDATE pedidos SET estado = 'cancelado', nota = COALESCE(nota, 'Cancelado por tener más de 7 días sin cerrarse'),
                                   actualizado_en = UTC_TIMESTAMP(6)
-                                WHERE estado IN ('por_confirmar', 'en_proceso') AND creado_en < UTC_TIMESTAMP(6) - INTERVAL 7 DAY");
-        anotar($admin, 'editar', 'pedidos', null, "Canceló $cancelados pedidos por confirmar o en proceso de más de 7 días");
+                                WHERE estado IN ('por_confirmar', 'en_proceso') AND creado_en < UTC_TIMESTAMP(6) - INTERVAL 7 DAY
+                                  AND NOT EXISTS (SELECT 1 FROM pedido_items i WHERE i.pedido_id = pedidos.id AND i.en_preparacion + i.listas > 0)
+                                  AND NOT EXISTS (SELECT 1 FROM pedido_tiendas t WHERE t.pedido_id = pedidos.id AND (t.preparando_en IS NOT NULL OR t.listo_en IS NOT NULL))");
+        anotar($admin, 'editar', 'pedidos', null, "Canceló $cancelados pedidos sin empezar de más de 7 días");
         return ['cancelados' => $cancelados];
     });
 
@@ -658,7 +916,7 @@ function rutas_pedidos(): void
         $diaLocal = "DATE(CONVERT_TZ(pe.creado_en, '+00:00', '" . DESFASE_MX . "'))";
 
         // Pedidos de los dos periodos (el actual y el anterior); lo demás se cuenta aquí en PHP
-        $pedidos = filas("SELECT pe.id, pe.stand_id, s.nombre AS tienda, pe.items, pe.total, pe.estado, $diaLocal AS dia
+        $pedidos = filas("SELECT pe.id, pe.stand_id, s.nombre AS tienda, pe.items, pe.total, pe.estado, " . ETAPA_SQL . " AS etapa, $diaLocal AS dia
                           FROM pedidos pe LEFT JOIN stands s ON s.id = pe.stand_id
                           WHERE $alcanceP AND $diaLocal BETWEEN ? AND ?", [...$paramsP, $desdeAnterior, $fecha]);
 
@@ -670,6 +928,7 @@ function rutas_pedidos(): void
         }
         $porTienda = [];
         $porEstado = array_fill_keys(ESTADOS_PEDIDO, 0);
+        $porEtapa = array_fill_keys(ETAPAS_PEDIDO, 0);
         $top = [];
         foreach ($pedidos as $p) {
             $total = (float) $p['total'];
@@ -688,6 +947,7 @@ function rutas_pedidos(): void
             $porTienda[$clave]['pedidos'] += 1;
             if ($vendido) $porTienda[$clave]['ventas'] += $total;
             $porEstado[$p['estado']] += 1;
+            $porEtapa[$p['etapa']] += 1;
             if ($p['estado'] === 'cancelado') continue;
             foreach (a_lista($p['items']) as $i) {
                 $k = ($i['tipo'] ?? '') . '-' . ($i['id'] ?? '');
@@ -733,7 +993,8 @@ function rutas_pedidos(): void
             ],
             'serie' => array_values($serie),
             'por_tienda' => array_slice($porTienda, 0, 10),
-            'por_estado' => array_map(fn($e) => ['estado' => $e, 'pedidos' => $porEstado[$e]], ESTADOS_PEDIDO),
+            'por_estado' => array_map(fn($e) => ['estado' => $e, 'pedidos' => $porEstado[$e]], ESTADOS_PEDIDO), // apps 3.2.0 o anteriores
+            'por_etapa' => array_map(fn($e) => ['etapa' => $e, 'pedidos' => $porEtapa[$e]], ETAPAS_PEDIDO),
             'productos' => array_slice($top, 0, 5),
             'recientes' => array_map(fn($f) => pedido_admin($f), $recientes),
             'por_hacer' => [...$porHacer, 'opiniones_sin_responder' => (int) $op['sin_responder']],

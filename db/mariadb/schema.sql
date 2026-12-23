@@ -688,3 +688,26 @@ JOIN (
 ) x ON x.pedido_id = pe.id
 WHERE NOT EXISTS (SELECT 1 FROM migraciones WHERE nombre = 'pedido-tiendas-2026-12-19');
 INSERT IGNORE INTO migraciones (nombre) VALUES ('pedido-tiendas-2026-12-19');
+
+-- ================= Pedidos por etapas y archivar (2026-12-21) =================
+-- Plan 2026-12-21-pedidos-por-etapas-y-entrega-acordada. El estado del pedido no cambia: la pestaña de Necutools sale
+-- del avance de sus artículos (piezas en preparación y listas) o, en los paquetes, del de cada tienda.
+ALTER TABLE pedido_items ADD COLUMN IF NOT EXISTS en_preparacion SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE pedido_items ADD COLUMN IF NOT EXISTS listas SMALLINT NOT NULL DEFAULT 0;
+ALTER TABLE pedido_items ADD CONSTRAINT IF NOT EXISTS pedido_items_avance_check
+  CHECK (en_preparacion >= 0 AND listas >= 0 AND en_preparacion + listas <= cantidad);
+
+ALTER TABLE pedido_tiendas ADD COLUMN IF NOT EXISTS preparando_en DATETIME(6) NULL;
+ALTER TABLE pedido_tiendas ADD COLUMN IF NOT EXISTS preparando_por INT UNSIGNED NULL;
+ALTER TABLE pedido_tiendas ADD INDEX IF NOT EXISTS pedido_tiendas_preparando_idx (preparando_por);
+ALTER TABLE pedido_tiendas ADD CONSTRAINT pedido_tiendas_preparando_fk FOREIGN KEY IF NOT EXISTS (preparando_por) REFERENCES admins (id) ON DELETE SET NULL;
+
+-- avance_en: último cambio de avance o de estado (para "Lleva N días sin avanzar"). archivado_en: "Quitar de mi lista";
+-- solo lo deja de ver Necutools: el cliente lo sigue viendo en Mis pedidos y las ventas lo cuentan.
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS avance_en DATETIME(6) NULL;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS archivado_en DATETIME(6) NULL;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS archivado_por INT UNSIGNED NULL;
+ALTER TABLE pedidos ADD INDEX IF NOT EXISTS pedidos_archivado_idx (archivado_en, estado, creado_en);
+ALTER TABLE pedidos ADD INDEX IF NOT EXISTS pedidos_archivado_por_idx (archivado_por);
+ALTER TABLE pedidos ADD CONSTRAINT pedidos_archivado_por_fk FOREIGN KEY IF NOT EXISTS (archivado_por) REFERENCES admins (id) ON DELETE SET NULL;
+UPDATE pedidos SET avance_en = actualizado_en WHERE avance_en IS NULL;

@@ -6791,8 +6791,8 @@ img.admin-thumb.foto-completa {
   margin: 0;
 }
 
-/* Pedidos en el celular: cada uno se apila, para que "Me llegó el WhatsApp" se vea sin mover la tabla */
-@media (max-width: 640px) {
+/* Pedidos en el celular y la tableta: cada uno se apila, para que "Me llegó el WhatsApp" y el avance se vean sin mover la tabla */
+@media (max-width: 78em) {
   .tabla-pedidos,
   .tabla-pedidos tbody,
   .tabla-pedidos tr,
@@ -6802,4 +6802,160 @@ img.admin-thumb.foto-completa {
   .tabla-pedidos tr:last-child { border-bottom: 0; }
   .tabla-pedidos td { border: 0; padding: var(--e-1) var(--e-4); text-align: left; white-space: normal; }
   .tabla-pedidos .pedido-acciones { justify-content: flex-start; }
+}
+
+/* ================= Pedidos por etapas (plan 2026-12-21-pedidos-por-etapas-y-entrega-acordada) ================= */
+.tab-num {
+  margin-left: var(--e-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.status-badge.is-nuevos {
+  background: var(--hoja);
+  border-color: var(--tinta);
+}
+
+.status-badge.is-preparacion {
+  background: var(--senal);
+  border-color: var(--tinta);
+}
+
+.status-badge.is-listos {
+  color: var(--hoja);
+  background: var(--tinta-2);
+  border-color: var(--tinta-2);
+}
+
+.status-badge.is-entregados {
+  color: var(--senal);
+  background: var(--tinta);
+  border-color: var(--tinta);
+}
+
+.status-badge.is-cancelados,
+.status-badge.is-archivados {
+  color: var(--texto-2);
+  background: var(--hoja);
+}
+
+.punto.is-nuevos { background: var(--hoja); }
+.punto.is-preparacion { background: var(--senal); }
+.punto.is-listos { background: var(--tinta-2); }
+.punto.is-entregados { background: var(--tinta); }
+.punto.is-cancelados { background: var(--linea); }
+.punto.is-archivados { background: var(--gis); }
+
+.pedido-atrasado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.pedido-avance-linea {
+  margin: var(--e-1) 0 var(--e-2);
+}
+
+.pedido-avance-botones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  margin-top: var(--e-1);
+}
+
+.pedido-tengo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: var(--letra-chica);
+  color: var(--tinta);
+}
+
+.pedido-tengo select {
+  min-height: 36px;
+  width: auto;
+  padding: 0 var(--e-2);
+}
+
+.pedidos-herramientas {
+  margin: 0 0 var(--e-4);
+}
+
+.pedidos-conseguir {
+  margin-bottom: var(--e-6);
+  padding-bottom: var(--e-4);
+  border-bottom: 1px solid var(--linea);
+}
+
+.pedidos-conseguir p {
+  color: var(--texto-2);
+}
+
+.admin-table .cell-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* En la compu, las acciones de cada pedido van una debajo de otra y su texto puede partirse: así no se salen de la tabla */
+.tabla-pedidos td,
+.tabla-pedidos th {
+  padding-left: var(--e-2);
+  padding-right: var(--e-2);
+}
+
+.tabla-pedidos .col-actions {
+  min-width: 11rem;
+}
+
+.tabla-pedidos .pedido-acciones {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tabla-pedidos .pedido-acciones .btn {
+  white-space: normal;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.tabla-pedidos .status-badge,
+.pedido-tengo {
+  white-space: nowrap;
+}
+
+/* Mis pedidos: los pasos del pedido */
+.pedido-pasos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+  margin: var(--e-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--letra-chica);
+  color: var(--texto-2);
+}
+
+.pedido-pasos li {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.pedido-pasos li.is-hecho {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .pedido-tengo select { min-height: 44px; }
+  .pedido-pasos { flex-direction: column; }
+}
+
+@media (max-width: 78em) {
+  .tabla-pedidos .col-actions { min-width: 0; }
+  .tabla-pedidos .pedido-acciones { flex-direction: row; align-items: center; }
+  .tabla-pedidos td { padding: var(--e-1) var(--e-4); }
 }

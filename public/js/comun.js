@@ -1297,7 +1297,7 @@ async function ofrecerAvisos(contenedor, para = "cliente") {
   contenedor.insertAdjacentHTML("beforeend", `
     <div class="avisos-caja" data-avisos="${para}">
       <h3>¿Te avisamos cuando cambie tu pedido?</h3>
-      <p class="avisos-texto" data-avisos-texto>Te llega un aviso en este navegador cuando la tienda lo marque como pagado, te deje una nota o ajuste las piezas.</p>
+      <p class="avisos-texto" data-avisos-texto>Te llega un aviso en este navegador cuando la tienda lo tenga listo para entregar, lo marque como entregado y pagado, te deje una nota o ajuste las piezas.</p>
       <div class="form-actions" data-avisos-botones></div>
     </div>`);
   pintarAvisos(contenedor.querySelector("[data-avisos]"));
